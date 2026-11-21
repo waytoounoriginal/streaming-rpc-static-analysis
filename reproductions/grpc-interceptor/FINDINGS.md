@@ -1,6 +1,6 @@
 # Runtime Verification Findings: `grpc/grpc` `CachingInterceptor` (`CD-01`)
 
-- **Provenance & Master Registry:** **Category D (`[CANDIDATE / UNCONFIRMED UPSTREAM]`)** — mapped as **`CD-01`** in [`docs/04_Candidate_Bugs_and_Disclosure_Drafts.md`](../../docs/04_Candidate_Bugs_and_Disclosure_Drafts.md) and [`reproductions/README.md`](../README.md). Legacy harness tags (`T0a`–`T7`) are local test IDs in `TEST_OUTPUT.txt`, not Categories A–D; *"Reproduced locally"* does not mean accepted upstream.
+- **Provenance & Master Registry:** **Category D (`[CANDIDATE / UNCONFIRMED UPSTREAM]`)** — mapped as **`CD-01`** in [`docs/04_Candidate_Bugs_and_Disclosure_Drafts.md`](../../docs/04_Candidate_Bugs_and_Disclosure_Drafts.md) and [`reproductions/README.md`](../README.md). Legacy harness tags (`T0a`–`T9c`) are local test IDs in `TEST_OUTPUT.txt`, not Categories A–D; *"Reproduced locally"* does not mean accepted upstream.
 - **Local Runtime Verdict (`CD-01`):** **Reproduced locally on `libgrpc++ 1.72.0`** *(unconfirmed upstream)* — unmodified `examples/cpp/interceptors/caching_interceptor.h` exhibits every runtime failure mode tested (status masking, cache poisoning, phantom empty reads, premature HTTP/2 `RST_STREAM` server cancellation, and skipped downstream `POST_RECV_STATUS`; earlier thesis notes contain **documented discrepancies** in method names, hook placement, and `ClientBidiReactor` patch safety corrected below).
 - **Upstream Commit Verified:** `30d65f9e86ca605e8cad30989e1e095c5fa4327e` (`examples/cpp/interceptors/caching_interceptor.h`, unmodified)
 - **Toolchain & Runtime:** MSYS2 UCRT64 `g++ 15.2.0` (`-std=c++17`), `libprotoc 31.1`, `libgrpc++ 1.72.0` over real HTTP/2 loopback (`127.0.0.1:<ephemeral>`).
@@ -51,15 +51,15 @@ Neither `Write()` nor `Read()` return values are checked, and `PRE_RECV_MESSAGE`
 
 ### 1.3 Unfinalized Backing Stream Teardown, Wire `RST_STREAM`, & Skipped Downstream Hooks (`Case B`)
 Because `stream_->Finish()` is never called:
-1. **Premature return & server-side `RST_STREAM` cancellation (`T5`, `T7`):** When the server performs 150ms of post-`WritesDone()` finalization work and attaches trailing metadata (`x-server-commit: committed`), `CachingInterceptor` returns `OK` immediately (`finish_ms=0`) without awaiting trailers. Destroying `CachingInterceptor` destroys `stream_` and `context_`, invoking `grpc_call_unref` on an unfinished call. Real `libgrpc++ 1.72.0` debug traces (`GRPC_VERBOSITY=DEBUG GRPC_TRACE=api,call_error`) show:
+1. **Premature return & server-side `RST_STREAM` cancellation (`T5`, `T7`):** When the server performs 150ms of post-`WritesDone()` finalization work and attaches trailing metadata (`x-server-commit: committed`), `CachingInterceptor` returns `OK` immediately (`finish_ms=0`) without awaiting trailers. Destroying `CachingInterceptor` destroys `stream_` and `context_`, invoking `grpc_call_unref` on an unfinished call. Real `libgrpc++ 1.72.0` debug traces (`GRPC_VERBOSITY=DEBUG GRPC_TRACE=api,call_error`, bound server `127.0.0.1:53536`, client peer `ipv4:127.0.0.1:53537`) show:
    ```text
-   filter_stack_call.cc:271] grpc_call_unref(c=0x1d11d639cb0)
+   filter_stack_call.cc:271] grpc_call_unref(c=0x14533aebeb0)
    filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
-   filter_stack_call.cc:359] set_final_status SVR UNKNOWN:Error received from peer ipv4:127.0.0.1:57055 {grpc_status:1, grpc_message:"Received RST_STREAM with error code 8"}
+   filter_stack_call.cc:359] set_final_status SVR UNKNOWN:Error received from peer ipv4:127.0.0.1:53537 {grpc_status:1, grpc_message:"Received RST_STREAM with error code 8"}
    filter_stack_call.cc:766] ops[0]: SEND_STATUS_FROM_SERVER status=0 details=(null)
    key=x-server-commit value=63 6f 6d 6d 69 74 74 65 64 'committed'
    filter_stack_call.cc:336] CancelWithError SVR CANCELLED
-   completion_queue.cc:1328] RETURN_EVENT[0x1d11d616a90]: OP_COMPLETE: tag:0x7fb2dff600 ERROR
+   completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0xe47fff420 ERROR
    ```
    The server handler observes `context->IsCancelled() == true` (`[T5_UPSTREAM_BUGGY] server_exited=1 server_saw_cancelled=true`), and its final `SEND_STATUS_FROM_SERVER` fails.
 2. **Downstream interceptor `POST_RECV_STATUS` never fires (`T6`):** A `BackingObserverInterceptor` placed downstream via `GetInterceptedChannel()` observes `pre_send_close=1`, `post_recv_status=0`, `observed_status=<NONE>`.
@@ -71,12 +71,15 @@ Because `stream_->Finish()` is never called:
 `fixed_caching_interceptor.h` remedies all defects by:
 1. Checking `bool w_ok = stream_->Write(req); bool r_ok = w_ok && stream_->Read(&resp);` and only inserting into `cached_map_` when `w_ok && r_ok`.
 2. Calling `methods->FailHijackedRecvMessage()` (and `methods->FailHijackedSendMessage()` on subsequent writes after failure) instead of returning phantom empty `Response` messages.
-3. Calling `stream_->Finish()` on stream failure or completion and propagating the actual `grpc::Status` (including deferring eager `PRE_RECV_STATUS` batches submitted at `ClientBidiReactor::StartCall()` time until `PRE_SEND_CLOSE` or mid-stream termination).
+3. Calling `stream_->Finish()` on stream failure, cancellation, or completion and propagating the actual `grpc::Status` — distinguishing eager `ClientBidiReactor::StartCall()` `PRE_RECV_STATUS` batches (where `Hijack()` synchronously re-enters `Intercept()` with `PRE_RECV_INITIAL_METADATA`) from synchronous `ClientReaderWriter::Finish()` calls without `WritesDone()` (where `Hijack()` re-enters without `PRE_RECV_INITIAL_METADATA`).
+4. Synchronizing all shared state (`finished_`, `writes_done_`, `stream_failed_`, `last_read_failed_`, `saw_pre_send_close_`, `cancelled_`, `is_callback_reactor_`, `awaiting_hijack_reentry_`, `status_`, `cached_map_`, `response_`, `pending_recv_status_methods_`) under `mu_`, serializing backing `stream_` calls under `stream_mu_` (strictly `stream_mu_` before `mu_`, never holding either across `Hijack()` / `Proceed()` / `TryCancel()`), and finalizing + flushing any deferred `PRE_RECV_STATUS` inside `PRE_SEND_CANCEL`.
 
-Under the exact same tests and traces (`TEST_OUTPUT.txt`):
+Under the exact same tests and traces (`TEST_OUTPUT.txt`, `assertions_failed=0`, exit code `0`):
 - **Mid-stream failure (`T1`, `T2`):** `T1_FIXED` returns `read_ok=false` on `key2`, `write_ok=false read_ok=false` on retry, and `finish_code=13 finish_msg="db failure"`. `T2_FIXED` (`ClientBidiReactor`) stops at `read[1](key2,ok=0,val="")` and delivers `on_done_code=13 on_done_msg="db failure"`.
 - **Immediate & post-`WritesDone` failures (`T3`, `T4`):** Both propagate `finish_code=13` with `"db failure"` / `"commit failed"` and do not poison `cached_map_`.
-- **Delayed server completion (`T5`, `T6`, `T7`):** `T5_FIXED` awaits server completion (`finish_ms=151` / `164` in trace run), server sees `server_saw_cancelled=false`, downstream `BackingObserver` sees `post_recv_status=1 observed_code=0 trailer_commit="committed"`, and `GRPC_TRACE` confirms `set_final_status SVR OK` and `set_final_status CLI OK` with zero `CancelWithError` / `RST_STREAM` on the backing call.
+- **Delayed server completion (`T5`, `T6`, `T7`):** `T5_FIXED` awaits server completion (`finish_ms=151` in main suite, `finish_ms=164` in trace run), server sees `server_saw_cancelled=false`, downstream `BackingObserver` sees `post_recv_status=1 observed_code=0 trailer_commit="committed"`, and `GRPC_TRACE` confirms `set_final_status SVR OK` and `set_final_status CLI OK` on the backing HTTP/2 call (while `CancelWithError CLI CANCELLED:CANCELLED` appears only on the hijacked outer dummy call `c=0x14533aebeb0` which has no wire stream).
+- **`ClientBidiReactor` cancellation before `StartWritesDone()` (`T8a`–`T8c`):** Both cancelling after reading `key1` (`T8a`: `completed=1 read_ok=1 read_val="value1" on_done_code=1`) and cancelling immediately after `StartCall()` (`T8b`: `completed=1 on_done_code=1`) complete `OnDone(CANCELLED)` cleanly within timeout instead of hanging, with `BackingObserver` confirming `post_recv_status=1` and `server_exited=1`. `T8c` verifies the full `ClientBidiReactor` happy path with 150ms server delay (`completed=1 on_done_code=0 server_saw_cancelled=false trailer_commit="committed"`).
+- **Sync `ClientReaderWriter::Finish()` without `WritesDone()` (`T9a`–`T9c`):** Calling `stream->Finish()` directly after `Write`+`Read` (`T9a` `OK`, `T9b` `INTERNAL("commit failed")`) or after `Write` without `Read` (`T9c` `OK`, where `PRE_RECV_INITIAL_METADATA` + `PRE_RECV_STATUS` arrive together) completes immediately (`finish_ms=0`, no deadlock), issues backing `PRE_SEND_CLOSE` (`pre_send_close=1`), and triggers downstream `POST_RECV_STATUS` (`post_recv_status=1`).
 
 ---
 

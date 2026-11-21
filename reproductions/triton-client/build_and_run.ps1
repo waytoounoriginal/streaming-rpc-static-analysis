@@ -31,6 +31,13 @@ if (-not (Test-Path (Join-Path $UpstreamLib "grpc_client.cc"))) {
     throw "Cannot find upstream Triton grpc_client.cc in $UpstreamLib"
 }
 
+# Prevent sandbox/system HTTP proxy environment variables from intercepting 127.0.0.1 loopback gRPC calls
+foreach ($v in @("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "grpc_proxy", "GRPC_PROXY", "all_proxy", "ALL_PROXY")) {
+    Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+}
+$env:no_proxy = "127.0.0.1,localhost"
+$env:NO_PROXY = "127.0.0.1,localhost"
+
 $OutputLog = New-Object System.Collections.Generic.List[string]
 function Log-Line([string]$Line) {
     Write-Host $Line
@@ -103,6 +110,7 @@ try {
                 }
             }
         }
+        return $proc.ExitCode
     }
 
     Build-ProtoObjects
@@ -112,38 +120,39 @@ try {
     Build-ClientBinary -LibSrcDir $UpstreamLib -OutExe $UnpatchedExe
 
     foreach ($m in @("0_baseline", "1_guards", "2a_zero", "2a_aa", "2b_after_stop", "2b_cancel_after_stop", "2d_inflight_cancel")) {
-        Run-Probe -ExePath $UnpatchedExe -Mode $m
+        $null = Run-Probe -ExePath $UnpatchedExe -Mode $m
     }
 
     Log-Line ""
-    Log-Line "=== PART B: TEST 2C FIXED VERSION (3-HUNK PATCH) ==="
+    Log-Line "=== PART B: UNIFIED FIX (triton_client_fix.patch) ==="
     Copy-Item "$UpstreamLib\*" $PatchedDir -Force
 
-    # Apply Test 2C fix to temporary copy in $PatchedDir:
-    # 1. grpc_client.h: bool enable_stream_stats_{false};
+    # Apply unified 4-defect fix (INC-02, CD-10, CD-11, INC-03) to temporary copy in $PatchedDir:
+    # 1. grpc_client.h: bool enable_stream_stats_{false}; (INC-02)
     $HdrPath = Join-Path $PatchedDir "grpc_client.h"
     $HdrText = [System.IO.File]::ReadAllText($HdrPath)
     $HdrTarget = "  bool enable_stream_stats_;"
     $HdrRepl   = "  bool enable_stream_stats_{false};"
     if (-not $HdrText.Contains($HdrTarget)) { throw "Header target not found" }
-    [System.IO.File]::WriteAllText($HdrPath, $HdrText.Replace($HdrTarget, $HdrRepl))
+    [System.IO.File]::WriteAllText($HdrPath, $HdrText.Replace($HdrTarget, $HdrRepl), [System.Text.UTF8Encoding]::new($false))
 
-    # 2. grpc_client.cc: grpc_stream_.reset() + enable_stream_stats_ = false in StopStream(),
-    #    and guard in AsyncStreamInfer()
+    # 2. grpc_client.cc: grpc_stream_.reset() + enable_stream_stats_ = false + timer queue drain
+    #    in StopStream() (CD-11, INC-03), and active-stream guard in AsyncStreamInfer() (CD-10, CD-11)
     $CcPath = Join-Path $PatchedDir "grpc_client.cc"
     $CcText = [System.IO.File]::ReadAllText($CcPath)
-    $StopTarget = "    stream_worker_.join();`r`n    stream_cancel_requested_.store(false, std::memory_order_release);"
-    $StopRepl   = "    stream_worker_.join();`r`n    grpc_stream_.reset();`r`n    enable_stream_stats_ = false;`r`n    stream_cancel_requested_.store(false, std::memory_order_release);"
+    $NL = if ($CcText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $StopTarget = "    stream_worker_.join();${NL}    stream_cancel_requested_.store(false, std::memory_order_release);"
+    $StopRepl   = "    stream_worker_.join();${NL}    grpc_stream_.reset();${NL}    enable_stream_stats_ = false;${NL}    {${NL}      std::lock_guard<std::mutex> lock(stream_mutex_);${NL}      while (!ongoing_stream_request_timers_.empty()) {${NL}        ongoing_stream_request_timers_.pop();${NL}      }${NL}    }${NL}    stream_cancel_requested_.store(false, std::memory_order_release);"
     if (-not $CcText.Contains($StopTarget)) { throw "StopStream target not found" }
     $CcText = $CcText.Replace($StopTarget, $StopRepl)
 
-    $InferTarget = "InferenceServerGrpcClient::AsyncStreamInfer(`r`n    const InferOptions& options, const std::vector<InferInput*>& inputs,`r`n    const std::vector<const InferRequestedOutput*>& outputs)`r`n{"
-    $InferRepl   = "InferenceServerGrpcClient::AsyncStreamInfer(`r`n    const InferOptions& options, const std::vector<InferInput*>& inputs,`r`n    const std::vector<const InferRequestedOutput*>& outputs)`r`n{`r`n  if (!grpc_stream_ || !stream_worker_.joinable()) {`r`n    return Error(`r`n        `"Stream is not active; call StartStream() before AsyncStreamInfer().`");`r`n  }"
+    $InferTarget = "InferenceServerGrpcClient::AsyncStreamInfer(${NL}    const InferOptions& options, const std::vector<InferInput*>& inputs,${NL}    const std::vector<const InferRequestedOutput*>& outputs)${NL}{"
+    $InferRepl   = "InferenceServerGrpcClient::AsyncStreamInfer(${NL}    const InferOptions& options, const std::vector<InferInput*>& inputs,${NL}    const std::vector<const InferRequestedOutput*>& outputs)${NL}{${NL}  if (!grpc_stream_ || !stream_worker_.joinable()) {${NL}    return Error(${NL}        `"Stream is not active; call StartStream() before AsyncStreamInfer().`");${NL}  }"
     if (-not $CcText.Contains($InferTarget)) { throw "AsyncStreamInfer target not found" }
     $CcText = $CcText.Replace($InferTarget, $InferRepl)
-    [System.IO.File]::WriteAllText($CcPath, $CcText)
+    [System.IO.File]::WriteAllText($CcPath, $CcText, [System.Text.UTF8Encoding]::new($false))
 
-    # Save exact unified diff to triton_client_fix.patch with clean repo-relative headers
+    # Save exact unified diff to triton_client_fix.patch in UTF-8 without BOM (LF line endings)
     $PatchPath = Join-Path $ReproDir "triton_client_fix.patch"
     Push-Location $UpstreamRepo
     try {
@@ -155,40 +164,46 @@ try {
             -replace '^diff --git .*', 'diff --git a/src/c++/library/grpc_client.cc b/src/c++/library/grpc_client.cc' `
             -replace '^--- .*', '--- a/src/c++/library/grpc_client.cc' `
             -replace '^\+\+\+ .*', '+++ b/src/c++/library/grpc_client.cc'
-        @($DiffH; $DiffC) | Set-Content -Path $PatchPath -Encoding UTF8
+        $PatchLines = @($DiffH; $DiffC) | ForEach-Object { $_.TrimEnd("`r") }
+        $PatchContent = ($PatchLines -join "`n") + "`n"
+        [System.IO.File]::WriteAllText($PatchPath, $PatchContent, [System.Text.UTF8Encoding]::new($false))
     }
     finally {
         Pop-Location
     }
 
-    $FixedExe = Join-Path $BuildDir "triton_fixed.exe"
-    Build-ClientBinary -LibSrcDir $PatchedDir -OutExe $FixedExe
-
-    foreach ($m in @("0_baseline", "1_guards", "2a_zero", "2a_aa", "2b_after_stop", "2b_cancel_after_stop", "2d_inflight_cancel")) {
-        Run-Probe -ExePath $FixedExe -Mode $m
+    # Verify patch encoding (no UTF-8 BOM) and clean application against pinned upstream 13095d2
+    $PatchBytes = [System.IO.File]::ReadAllBytes($PatchPath)
+    if ($PatchBytes.Length -ge 3 -and $PatchBytes[0] -eq 0xEF -and $PatchBytes[1] -eq 0xBB -and $PatchBytes[2] -eq 0xBF) {
+        throw "triton_client_fix.patch unexpectedly contains a UTF-8 BOM"
     }
+    Log-Line "Patch BOM check: UTF-8 without BOM (OK)"
 
-    Log-Line ""
-    Log-Line "=== PART C: HARDENED FIX (3-HUNK PATCH + TIMER QUEUE CLEAR IN StopStream) ==="
-    $HardenedDir = Join-Path $BuildDir "hardened_lib"
-    New-Item -ItemType Directory -Force -Path $HardenedDir | Out-Null
-    Copy-Item "$PatchedDir\*" $HardenedDir -Force
-    $HardCcPath = Join-Path $HardenedDir "grpc_client.cc"
-    $HardCcText = [System.IO.File]::ReadAllText($HardCcPath)
-    $DrainTarget = "    stream_worker_.join();`r`n    grpc_stream_.reset();`r`n    enable_stream_stats_ = false;"
-    $DrainRepl   = "    stream_worker_.join();`r`n    grpc_stream_.reset();`r`n    enable_stream_stats_ = false;`r`n    {`r`n      std::lock_guard<std::mutex> lock(stream_mutex_);`r`n      while (!ongoing_stream_request_timers_.empty()) {`r`n        ongoing_stream_request_timers_.pop();`r`n      }`r`n    }"
-    if (-not $HardCcText.Contains($DrainTarget)) { throw "Hardened StopStream target not found" }
-    [System.IO.File]::WriteAllText($HardCcPath, $HardCcText.Replace($DrainTarget, $DrainRepl))
+    & git -C $UpstreamRepo apply --check $PatchPath
+    if ($LASTEXITCODE -ne 0) { throw "git apply --check failed for $PatchPath" }
+    Log-Line "git apply --check: PASS"
 
-    $HardenedExe = Join-Path $BuildDir "triton_hardened.exe"
-    Build-ClientBinary -LibSrcDir $HardenedDir -OutExe $HardenedExe
+    $PatchedRepo = Join-Path $BuildDir "patched-triton-client"
+    Copy-Item $UpstreamRepo $PatchedRepo -Recurse -Force
+    & git -C $PatchedRepo apply $PatchPath
+    if ($LASTEXITCODE -ne 0) { throw "git apply failed for $PatchPath" }
+    $PatchedRepoLib = Join-Path $PatchedRepo "src\c++\library"
+
+    $FixedExe = Join-Path $BuildDir "triton_fixed.exe"
+    Build-ClientBinary -LibSrcDir $PatchedRepoLib -OutExe $FixedExe
+
+    $PartBFailed = @()
     foreach ($m in @("0_baseline", "1_guards", "2a_zero", "2a_aa", "2b_after_stop", "2b_cancel_after_stop", "2d_inflight_cancel")) {
-        Run-Probe -ExePath $HardenedExe -Mode $m
+        $rc = Run-Probe -ExePath $FixedExe -Mode $m
+        if ($rc -ne 0) { $PartBFailed += "$m($rc)" }
     }
 
     $OutputPath = Join-Path $ReproDir "TEST_OUTPUT.txt"
-    $OutputLog | Set-Content -Path $OutputPath -Encoding UTF8
+    [System.IO.File]::WriteAllText($OutputPath, (($OutputLog -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
     Write-Host "Wrote $OutputPath and $PatchPath"
+    if ($PartBFailed.Count -gt 0) {
+        throw ("Part B modes failed: " + ($PartBFailed -join ", "))
+    }
 }
 finally {
     if (-not $KeepBuild -and (Test-Path $BuildDir)) {

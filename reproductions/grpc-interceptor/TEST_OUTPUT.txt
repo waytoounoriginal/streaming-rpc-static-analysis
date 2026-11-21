@@ -84,549 +84,578 @@ key1 not found in cache
   [T5_UPSTREAM_BUGGY] server_exited=1 server_saw_cancelled=true
   [T6_UPSTREAM_BUGGY BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=1 post_recv_status=0 pre_send_cancel=0 observed_status=<NONE>
 [FIXED] key1 not found in cache
-  [T5_FIXED] steps=1 server_reads=1 writes_done_ok=true finish_code=0 finish_msg="" finish_ms=150
+  [T5_FIXED] steps=1 server_reads=1 writes_done_ok=true finish_code=0 finish_msg="" finish_ms=151
     step[0] key=key1 write_ok=true read_ok=true value="value1"
   [T5_FIXED]          server_exited=1 server_saw_cancelled=false
   [T6_FIXED BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=1 post_recv_status=1 pre_send_cancel=0 observed_code=0 observed_msg="" trailer_commit="committed"
+
+=== T8 (Defect 2): ClientBidiReactor Cancelled Before StartWritesDone() ===
+[FIXED] key1 not found in cache
+  [T8a_FIXED_CANCEL_AFTER_READ] completed=1 read_ok=1 read_val="value1" on_done_code=1 server_exited=1
+  [T8a_FIXED_CANCEL_AFTER_READ BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=0 post_recv_status=1 pre_send_cancel=2 observed_code=1 observed_msg="CANCELLED" trailer_commit=""
+  [T8b_FIXED_CANCEL_IMMEDIATELY] completed=1 on_done_code=1 server_exited=1
+  [T8b_FIXED_CANCEL_IMMEDIATELY BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=0 post_recv_msg=0 pre_send_close=0 post_recv_status=1 pre_send_cancel=2 observed_code=1 observed_msg="CANCELLED" trailer_commit=""
+[FIXED] key1 not found in cache
+  [Callback] key1 : value1
+[FIXED] key2 not found in cache
+  [Callback] key2 : value2
+[FIXED] key1 found in map
+  [Callback] key1 : value1
+  [T8c_FIXED_CALLBACK_HAPPY] completed=1 on_done_code=0 server_reads=2 reads_count=3 server_exited=1 server_saw_cancelled=false
+  [T8c_FIXED_CALLBACK_HAPPY BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=2 post_recv_msg=2 pre_send_close=1 post_recv_status=1 pre_send_cancel=0 observed_code=0 observed_msg="" trailer_commit="committed"
+
+=== T9 (Defect 3): Sync ClientReaderWriter::Finish() Without WritesDone() ===
+[FIXED] key1 not found in cache
+  [T9a_FIXED_NO_WRITES_DONE_OK] completed=1 finish_code=0 finish_ms=0 server_exited=1
+  [T9a_FIXED_NO_WRITES_DONE_OK BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=1 post_recv_status=1 pre_send_cancel=0 observed_code=0 observed_msg="" trailer_commit=""
+[FIXED] key1 not found in cache
+  [T9b_FIXED_NO_WRITES_DONE_ERR] completed=1 finish_code=13 finish_msg="commit failed" finish_ms=0 server_exited=1
+  [T9b_FIXED_NO_WRITES_DONE_ERR BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=1 post_recv_status=1 pre_send_cancel=0 observed_code=13 observed_msg="commit failed" trailer_commit=""
+[FIXED] key1 not found in cache
+  [T9c_FIXED_NO_READ_NO_WRITES_DONE] completed=1 finish_code=0 finish_ms=0 server_exited=1
+  [T9c_FIXED_NO_READ_NO_WRITES_DONE BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=1 post_recv_status=1 pre_send_cancel=0 observed_code=0 observed_msg="" trailer_commit=""
+
+=== Summary ===
+  assertions_failed=0
 ==============================================================================
 GRPC_VERBOSITY=DEBUG GRPC_TRACE=api,call_error (--trace-only)
 ==============================================================================
 WARNING: All log messages before absl::InitializeLog() is called are written to STDERR
-W0000 00:00:1794584504.664824   16068 log.cc:109] Log level DEBUG is not suitable for production. Prefer WARNING or ERROR. However if you see this message in a debug environment or test environment it is safe to ignore this message.
-I0000 00:00:1794584504.664937   16068 config.cc:265] gRPC experiments: event_engine_for_all_other_endpoints:off; default-enabled: backoff_cap_initial_at_max, call_tracer_in_transport, call_tracer_transport_fix, chaotic_good_framing_layer, event_engine_callback_cq, event_engine_client, event_engine_dns, event_engine_listener, max_pings_wo_data_throttle, monitoring_experiment, posix_ee_skip_grpc_init, rst_stream_fix, server_listener
-I0000 00:00:1794584504.664977   16068 trace.cc:94] gRPC Tracers: api, call_error
-I0000 00:00:1794584504.666397   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.666439   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.666454   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=0, polling_type=0)
-I0000 00:00:1794584504.666484   16068 server_builder.cc:390] Synchronous server. Num CQs: 1, Min pollers: 1, Max Pollers: 2, CQ timeout (msec): 10000
-I0000 00:00:1794584504.666497   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.666534   16068 server.cc:2071] grpc_server_create(0x68719fea20, 0)
-I0000 00:00:1794584504.666565   16068 lb_policy_registry.cc:45] registering LB policy factory for "priority_experimental"
-I0000 00:00:1794584504.666580   16068 lb_policy_registry.cc:45] registering LB policy factory for "outlier_detection_experimental"
-I0000 00:00:1794584504.666591   16068 lb_policy_registry.cc:45] registering LB policy factory for "weighted_target_experimental"
-I0000 00:00:1794584504.666602   16068 lb_policy_registry.cc:45] registering LB policy factory for "pick_first"
-I0000 00:00:1794584504.666612   16068 lb_policy_registry.cc:45] registering LB policy factory for "round_robin"
-I0000 00:00:1794584504.666621   16068 lb_policy_registry.cc:45] registering LB policy factory for "ring_hash_experimental"
-I0000 00:00:1794584504.666631   16068 lb_policy_registry.cc:45] registering LB policy factory for "weighted_round_robin"
-I0000 00:00:1794584504.666665   16068 lb_policy_registry.cc:45] registering LB policy factory for "grpclb"
-I0000 00:00:1794584504.666690   16068 dns_resolver_plugin.cc:41] Using EventEngine dns resolver
-I0000 00:00:1794584504.666710   16068 lb_policy_registry.cc:45] registering LB policy factory for "rls_experimental"
-I0000 00:00:1794584504.666745   16068 lb_policy_registry.cc:45] registering LB policy factory for "xds_cluster_manager_experimental"
-I0000 00:00:1794584504.666756   16068 lb_policy_registry.cc:45] registering LB policy factory for "xds_cluster_impl_experimental"
-I0000 00:00:1794584504.666766   16068 lb_policy_registry.cc:45] registering LB policy factory for "cds_experimental"
-I0000 00:00:1794584504.666775   16068 lb_policy_registry.cc:45] registering LB policy factory for "xds_override_host_experimental"
-I0000 00:00:1794584504.666785   16068 lb_policy_registry.cc:45] registering LB policy factory for "xds_wrr_locality_experimental"
-I0000 00:00:1794584504.666798   16068 certificate_provider_registry.cc:34] registering certificate provider factory for "file_watcher"
-I0000 00:00:1794584504.666847   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.667269   16068 server.cc:2177] grpc_server_set_config_fetcher(server=0x1823e0a0d30, config_fetcher=0)
-I0000 00:00:1794584504.667295   16068 server.cc:2083] grpc_server_register_completion_queue(server=0x1823e0a0d30, cq=0x1823e0a0b50, reserved=0)
-I0000 00:00:1794584504.667308   16068 server.cc:2101] grpc_server_register_method(server=0x1823e0a0d30, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), flags=0x00000000
-I0000 00:00:1794584504.667343   16068 chttp2_server.cc:1649] grpc_server_add_http2_port(server=0x1823e0a0d30, addr=127.0.0.1:0, creds=0x1823e0866d0)
-I0000 00:00:1794584504.667722   16068 server.cc:2110] grpc_server_start(server=0x1823e0a0d30)
-I0000 00:00:1794584504.667807   16068 transport_credentials.cc:94] grpc_server_credentials_release(creds=0x1823e0866d0)
-I0000 00:00:1794584504.667823   16068 init.cc:175] grpc_shutdown(void)
+W0000 00:00:1797064723.542162   25204 log.cc:109] Log level DEBUG is not suitable for production. Prefer WARNING or ERROR. However if you see this message in a debug environment or test environment it is safe to ignore this message.
+I0000 00:00:1797064723.542317   25204 config.cc:265] gRPC experiments: event_engine_for_all_other_endpoints:off; default-enabled: backoff_cap_initial_at_max, call_tracer_in_transport, call_tracer_transport_fix, chaotic_good_framing_layer, event_engine_callback_cq, event_engine_client, event_engine_dns, event_engine_listener, max_pings_wo_data_throttle, monitoring_experiment, posix_ee_skip_grpc_init, rst_stream_fix, server_listener
+I0000 00:00:1797064723.542383   25204 trace.cc:94] gRPC Tracers: api, call_error
+I0000 00:00:1797064723.544462   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.544522   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.544544   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=0, polling_type=0)
+I0000 00:00:1797064723.544602   25204 server_builder.cc:390] Synchronous server. Num CQs: 1, Min pollers: 1, Max Pollers: 2, CQ timeout (msec): 10000
+I0000 00:00:1797064723.544621   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.544672   25204 server.cc:2071] grpc_server_create(0xe44ffe8d0, 0)
+I0000 00:00:1797064723.544718   25204 lb_policy_registry.cc:45] registering LB policy factory for "priority_experimental"
+I0000 00:00:1797064723.544740   25204 lb_policy_registry.cc:45] registering LB policy factory for "outlier_detection_experimental"
+I0000 00:00:1797064723.544752   25204 lb_policy_registry.cc:45] registering LB policy factory for "weighted_target_experimental"
+I0000 00:00:1797064723.544764   25204 lb_policy_registry.cc:45] registering LB policy factory for "pick_first"
+I0000 00:00:1797064723.544775   25204 lb_policy_registry.cc:45] registering LB policy factory for "round_robin"
+I0000 00:00:1797064723.544786   25204 lb_policy_registry.cc:45] registering LB policy factory for "ring_hash_experimental"
+I0000 00:00:1797064723.544797   25204 lb_policy_registry.cc:45] registering LB policy factory for "weighted_round_robin"
+I0000 00:00:1797064723.544842   25204 lb_policy_registry.cc:45] registering LB policy factory for "grpclb"
+I0000 00:00:1797064723.544896   25204 dns_resolver_plugin.cc:41] Using EventEngine dns resolver
+I0000 00:00:1797064723.544924   25204 lb_policy_registry.cc:45] registering LB policy factory for "rls_experimental"
+I0000 00:00:1797064723.544968   25204 lb_policy_registry.cc:45] registering LB policy factory for "xds_cluster_manager_experimental"
+I0000 00:00:1797064723.544982   25204 lb_policy_registry.cc:45] registering LB policy factory for "xds_cluster_impl_experimental"
+I0000 00:00:1797064723.544993   25204 lb_policy_registry.cc:45] registering LB policy factory for "cds_experimental"
+I0000 00:00:1797064723.545006   25204 lb_policy_registry.cc:45] registering LB policy factory for "xds_override_host_experimental"
+I0000 00:00:1797064723.545018   25204 lb_policy_registry.cc:45] registering LB policy factory for "xds_wrr_locality_experimental"
+I0000 00:00:1797064723.545035   25204 certificate_provider_registry.cc:34] registering certificate provider factory for "file_watcher"
+I0000 00:00:1797064723.545109   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.545909   25204 server.cc:2177] grpc_server_set_config_fetcher(server=0x14533ab0870, config_fetcher=0)
+I0000 00:00:1797064723.545966   25204 server.cc:2083] grpc_server_register_completion_queue(server=0x14533ab0870, cq=0x14533a9d2a0, reserved=0)
+I0000 00:00:1797064723.545985   25204 server.cc:2101] grpc_server_register_method(server=0x14533ab0870, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), flags=0x00000000
+I0000 00:00:1797064723.546063   25204 chttp2_server.cc:1649] grpc_server_add_http2_port(server=0x14533ab0870, addr=127.0.0.1:0, creds=0x14533a85350)
+I0000 00:00:1797064723.546857   25204 server.cc:2110] grpc_server_start(server=0x14533ab0870)
+I0000 00:00:1797064723.547038   25204 transport_credentials.cc:94] grpc_server_credentials_release(creds=0x14533a85350)
+I0000 00:00:1797064723.547071   25204 init.cc:175] grpc_shutdown(void)
 === TRACE RUN: Case A1 + Case B1 with Upstream CachingInterceptor ===
-I0000 00:00:1794584504.667875   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.667885   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.667892   16068 chttp2_connector.cc:307] grpc_channel_create(target=127.0.0.1:36744, creds=0x1823e0de920, args=0x68719fecc0)
-I0000 00:00:1794584504.668000   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.668017   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.668023   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.668029   16068 transport_credentials.cc:33] grpc_channel_credentials_release(creds=0x1823e0de920)
-I0000 00:00:1794584504.668037   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.668047   16068 channel.cc:119] grpc_channel_register_call(channel=0x1823e03f4f0, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
-I0000 00:00:1794584504.668062   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.668070   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.668079   16068 channel.cc:133] grpc_channel_create_registered_call(channel=0x1823e03f4f0, parent_call=0, propagation_mask=65535, completion_queue=0x1823e0ba7d0, registered_call_handle=0x1823e03ef20, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.668108   16068 grpc_context.cc:27] grpc_census_call_set_context(call=0x1823e0c9580, census_context=0)
-I0000 00:00:1794584504.668127   16068 channel.cc:119] grpc_channel_register_call(channel=0x1823e03f4f0, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
-I0000 00:00:1794584504.668137   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.668142   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.668149   16068 channel.cc:133] grpc_channel_create_registered_call(channel=0x1823e03f4f0, parent_call=0, propagation_mask=65535, completion_queue=0x1823e0bb220, registered_call_handle=0x1823e03ef20, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.668161   16068 grpc_context.cc:27] grpc_census_call_set_context(call=0x1823e0caed0, census_context=0)
-I0000 00:00:1794584504.668168    7452 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0a0b50, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 5619499, clock_type: 0 }, reserved=0)
-I0000 00:00:1794584504.668171   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0x68719fe160, nops=1, tag=0x68719fe450, reserved=0)
-I0000 00:00:1794584504.668189   16068 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
-I0000 00:00:1794584504.676877   48324 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.677659   43184 auth_context.cc:177] grpc_auth_context_add_cstring_property(ctx=0x1823faf9ca0, name=transport_security_type, value=insecure)
-I0000 00:00:1794584504.677696   43184 auth_context.cc:157] grpc_auth_context_add_property(ctx=0x1823faf9ca0, name=security_level, value=TSI_SECURITY_NONE, value_length=17)
-I0000 00:00:1794584504.677719   43184 auth_context.cc:115] grpc_auth_context_find_properties_by_name(ctx=0x1823faf9ca0, name=security_level)
-I0000 00:00:1794584504.677713   41892 auth_context.cc:177] grpc_auth_context_add_cstring_property(ctx=0x1823faf9fc0, name=transport_security_type, value=insecure)
-I0000 00:00:1794584504.677728   43184 auth_context.cc:88] grpc_auth_property_iterator_next(it=0x6873fff490)
-I0000 00:00:1794584504.677745   41892 auth_context.cc:157] grpc_auth_context_add_property(ctx=0x1823faf9fc0, name=security_level, value=TSI_SECURITY_NONE, value_length=17)
-I0000 00:00:1794584504.677754   43184 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.677761   41892 auth_context.cc:115] grpc_auth_context_find_properties_by_name(ctx=0x1823faf9fc0, name=security_level)
-I0000 00:00:1794584504.677770   41892 auth_context.cc:88] grpc_auth_property_iterator_next(it=0x68731ff190)
-I0000 00:00:1794584504.677789   41892 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.677971   41892 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.678193   32836 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe450, error=OK, done=true, done_arg=0x1823e026590, storage=0x1823e0265e0)
-I0000 00:00:1794584504.678213   48324 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x1823e0ee488
-I0000 00:00:1794584504.678247   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe450 OK
-I0000 00:00:1794584504.678274   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0, nops=0, tag=0x68719fe450, reserved=0)
-I0000 00:00:1794584504.678290   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe450, error=OK, done=true, done_arg=0, storage=0x1823e0f5bc0)
-I0000 00:00:1794584504.678301   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe450 OK
-I0000 00:00:1794584504.678314   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe550, nops=0, tag=0x68719fe840, reserved=0)
-I0000 00:00:1794584504.678323   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe840, error=OK, done=true, done_arg=0, storage=0x1823e0f5ad0)
-I0000 00:00:1794584504.678328   48324 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.678331   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe840 OK
-I0000 00:00:1794584504.678345   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719fe840, reserved=0)
-I0000 00:00:1794584504.678351   48324 metadata_array.cc:27] grpc_metadata_array_init(array=0x1823e0f0e00)
-I0000 00:00:1794584504.678352   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe840, error=OK, done=true, done_arg=0, storage=0x1823e0f5b60)
-I0000 00:00:1794584504.678363   48324 completion_queue.cc:761] cq_end_op_for_next(cq=0x1823e0a0b50, tag=0x1823e0f0dc0, error=OK, done=true, done_arg=0x1823e04c770, storage=0x1823e04c798)
-I0000 00:00:1794584504.678370   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe840 OK
+I0000 00:00:1797064723.547129   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.547141   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.547151   25204 chttp2_connector.cc:307] grpc_channel_create(target=127.0.0.1:53536, creds=0x14533ad3fc0, args=0xe44ffeb70)
+I0000 00:00:1797064723.547312   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.547330   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.547340   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.547352   25204 transport_credentials.cc:33] grpc_channel_credentials_release(creds=0x14533ad3fc0)
+I0000 00:00:1797064723.547371   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.547388   25204 channel.cc:119] grpc_channel_register_call(channel=0x14533ad5f00, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
+I0000 00:00:1797064723.547409   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.547421   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.547435   25204 channel.cc:133] grpc_channel_create_registered_call(channel=0x14533ad5f00, parent_call=0, propagation_mask=65535, completion_queue=0x14533ad7ad0, registered_call_handle=0x14533ad42d0, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.547422   41372 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14533a9d2a0, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 8166700, clock_type: 0 }, reserved=0)
+I0000 00:00:1797064723.547469   25204 grpc_context.cc:27] grpc_census_call_set_context(call=0x14533aded70, census_context=0)
+I0000 00:00:1797064723.547496   25204 channel.cc:119] grpc_channel_register_call(channel=0x14533ad5f00, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
+I0000 00:00:1797064723.547508   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.547516   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.547527   25204 channel.cc:133] grpc_channel_create_registered_call(channel=0x14533ad5f00, parent_call=0, propagation_mask=65535, completion_queue=0x14533ad76b0, registered_call_handle=0x14533ad42d0, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.547541   25204 grpc_context.cc:27] grpc_census_call_set_context(call=0x14533aec750, census_context=0)
+I0000 00:00:1797064723.547553   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0xe44ffe020, nops=1, tag=0xe44ffe310, reserved=0)
+I0000 00:00:1797064723.547569   25204 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
+I0000 00:00:1797064723.554489   37460 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.555409   37812 auth_context.cc:177] grpc_auth_context_add_cstring_property(ctx=0x14533acc410, name=transport_security_type, value=insecure)
+I0000 00:00:1797064723.555436   40344 auth_context.cc:177] grpc_auth_context_add_cstring_property(ctx=0x14533acc1e0, name=transport_security_type, value=insecure)
+I0000 00:00:1797064723.555460   37812 auth_context.cc:157] grpc_auth_context_add_property(ctx=0x14533acc410, name=security_level, value=TSI_SECURITY_NONE, value_length=17)
+I0000 00:00:1797064723.555480   40344 auth_context.cc:157] grpc_auth_context_add_property(ctx=0x14533acc1e0, name=security_level, value=TSI_SECURITY_NONE, value_length=17)
+I0000 00:00:1797064723.555712   37812 auth_context.cc:115] grpc_auth_context_find_properties_by_name(ctx=0x14533acc410, name=security_level)
+I0000 00:00:1797064723.555724   37812 auth_context.cc:88] grpc_auth_property_iterator_next(it=0xe475ff3b0)
+I0000 00:00:1797064723.555722   40344 auth_context.cc:115] grpc_auth_context_find_properties_by_name(ctx=0x14533acc1e0, name=security_level)
+I0000 00:00:1797064723.555737   40344 auth_context.cc:88] grpc_auth_property_iterator_next(it=0xe467ff370)
+I0000 00:00:1797064723.555756   37812 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.555771   40344 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.556063   40344 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.556305   37812 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe310, error=OK, done=true, done_arg=0x14533a2f1e0, storage=0x14533a2f230)
+I0000 00:00:1797064723.556335   37992 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x14533af8f28
+I0000 00:00:1797064723.556380   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe310 OK
+I0000 00:00:1797064723.556421   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0, nops=0, tag=0xe44ffe310, reserved=0)
+I0000 00:00:1797064723.556450   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe310, error=OK, done=true, done_arg=0, storage=0x14533a45960)
+I0000 00:00:1797064723.556473   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe310 OK
+I0000 00:00:1797064723.556499   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe420, nops=0, tag=0xe44ffe710, reserved=0)
+I0000 00:00:1797064723.556517   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe710, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.556533   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe710 OK
+I0000 00:00:1797064723.556541   37992 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.556552   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffe710, reserved=0)
+I0000 00:00:1797064723.556577   37992 metadata_array.cc:27] grpc_metadata_array_init(array=0x1453549e670)
+I0000 00:00:1797064723.556587   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe710, error=OK, done=true, done_arg=0, storage=0x14533a45960)
+I0000 00:00:1797064723.556600   37992 completion_queue.cc:761] cq_end_op_for_next(cq=0x14533a9d2a0, tag=0x1453549e630, error=OK, done=true, done_arg=0x14533a30350, storage=0x14533a30378)
+I0000 00:00:1797064723.556608   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe710 OK
 key1 not found in cache
-I0000 00:00:1794584504.678388    7452 completion_queue.cc:1101] RETURN_EVENT[0x1823e0a0b50]: OP_COMPLETE: tag:0x1823e0f0dc0 OK
-I0000 00:00:1794584504.678401   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0x68719fdfc0, nops=1, tag=0x68719fe350, reserved=0)
-I0000 00:00:1794584504.678413   16068 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1823e0df6a0
-I0000 00:00:1794584504.678475    7452 call.cc:468] grpc_call_start_batch(call=0x1823e0ed490, ops=0x68749ffbc0, nops=1, tag=0x1823e043a50, reserved=0)
-I0000 00:00:1794584504.678494    7452 filter_stack_call.cc:766] ops[0]: RECV_CLOSE_ON_SERVER cancelled=0x1823e043abc
-I0000 00:00:1794584504.678498   43184 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe350, error=OK, done=true, done_arg=0x1823e026190, storage=0x1823e0261e0)
-I0000 00:00:1794584504.678511    7452 call.cc:468] grpc_call_start_batch(call=0x1823e0ed490, ops=0x68749ff340, nops=1, tag=0x68749ff640, reserved=0)
-I0000 00:00:1794584504.678522    7452 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0x68749ff658
-I0000 00:00:1794584504.678526   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.678549   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0, nops=0, tag=0x68719fe350, reserved=0)
-I0000 00:00:1794584504.678556   44640 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba9e0, tag=0x68749ff640, error=OK, done=true, done_arg=0x1823e025190, storage=0x1823e0251e0)
-I0000 00:00:1794584504.678561   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe350, error=OK, done=true, done_arg=0, storage=0x1823e0fc3f0)
-I0000 00:00:1794584504.678583    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba9e0]: OP_COMPLETE: tag:0x68749ff640 OK
-I0000 00:00:1794584504.678586   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.678610   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0x68719fe0d0, nops=2, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.678621    7452 call.cc:468] grpc_call_start_batch(call=0x1823e0ed490, ops=0x68749ff290, nops=2, tag=0x1823e0f1108, reserved=0)
-I0000 00:00:1794584504.678623   16068 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x1823e0ca6d8
-I0000 00:00:1794584504.678637    7452 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
-I0000 00:00:1794584504.678648    7452 filter_stack_call.cc:766] ops[1]: SEND_MESSAGE ptr=0x1823e0e08b0
-I0000 00:00:1794584504.678646   16068 filter_stack_call.cc:766] ops[1]: RECV_MESSAGE ptr=0x68719fe3d8
-I0000 00:00:1794584504.678662    3204 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0a0b50, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 16117200, clock_type: 0 }, reserved=0)
-I0000 00:00:1794584504.678726   48324 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba9e0, tag=0x1823e0f1108, error=OK, done=true, done_arg=0x1823e025590, storage=0x1823e0255e0)
-I0000 00:00:1794584504.678751    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba9e0]: OP_COMPLETE: tag:0x1823e0f1108 OK
-I0000 00:00:1794584504.678765   35444 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe3b0, error=OK, done=true, done_arg=0x1823e025390, storage=0x1823e0253e0)
-I0000 00:00:1794584504.678769    7452 call.cc:468] grpc_call_start_batch(call=0x1823e0ed490, ops=0x68749ff340, nops=1, tag=0x68749ff640, reserved=0)
-I0000 00:00:1794584504.678791    7452 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0x68749ff658
-I0000 00:00:1794584504.678798   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.678826   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0, nops=0, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.678841   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe3b0, error=OK, done=true, done_arg=0, storage=0x1823e0fc510)
-I0000 00:00:1794584504.678851   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.678864   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe480, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.678875   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823e0fc390)
-I0000 00:00:1794584504.678884   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.678895   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.678903   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823e0fc4e0)
-I0000 00:00:1794584504.678914   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.678925   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe7b0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.678933   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823e0fc510)
-I0000 00:00:1794584504.678944   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.678954   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.678964   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823e0fc510)
-I0000 00:00:1794584504.678974   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719feba0 OK
+I0000 00:00:1797064723.556643   41372 completion_queue.cc:1101] RETURN_EVENT[0x14533a9d2a0]: OP_COMPLETE: tag:0x1453549e630 OK
+I0000 00:00:1797064723.556663   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0xe44ffde80, nops=1, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.556693   25204 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1453546e420
+I0000 00:00:1797064723.556872   41372 call.cc:468] grpc_call_start_batch(call=0x14533af7f30, ops=0xe47fff5d0, nops=1, tag=0x14533a3f3b0, reserved=0)
+I0000 00:00:1797064723.556871   43696 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe210, error=OK, done=true, done_arg=0x14533a2ede0, storage=0x14533a2ee30)
+I0000 00:00:1797064723.556907   41372 filter_stack_call.cc:766] ops[0]: RECV_CLOSE_ON_SERVER cancelled=0x14533a3f41c
+I0000 00:00:1797064723.556933   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.556966   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0, nops=0, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.556982   41372 call.cc:468] grpc_call_start_batch(call=0x14533af7f30, ops=0xe47ffed50, nops=1, tag=0xe47fff050, reserved=0)
+I0000 00:00:1797064723.556990   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe210, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.557008   41372 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0xe47fff068
+I0000 00:00:1797064723.557019   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.557040   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0xe44ffdf90, nops=2, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.557058   25204 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x14533aebf58
+I0000 00:00:1797064723.557044   41372 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ce0, tag=0xe47fff050, error=OK, done=true, done_arg=0x14533a2eae0, storage=0x14533a2eb30)
+I0000 00:00:1797064723.557073   25204 filter_stack_call.cc:766] ops[1]: RECV_MESSAGE ptr=0xe44ffe298
+I0000 00:00:1797064723.557097   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ce0]: OP_COMPLETE: tag:0xe47fff050 OK
+I0000 00:00:1797064723.557160   37952 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14533a9d2a0, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 17909500, clock_type: 0 }, reserved=0)
+I0000 00:00:1797064723.557173   41372 call.cc:468] grpc_call_start_batch(call=0x14533af7f30, ops=0xe47ffeca0, nops=2, tag=0x1453549e978, reserved=0)
+I0000 00:00:1797064723.557226   41372 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
+I0000 00:00:1797064723.557259   41372 filter_stack_call.cc:766] ops[1]: SEND_MESSAGE ptr=0x1453546e750
+I0000 00:00:1797064723.557404   37992 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ce0, tag=0x1453549e978, error=OK, done=true, done_arg=0x14533a2eee0, storage=0x14533a2ef30)
+I0000 00:00:1797064723.557457   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ce0]: OP_COMPLETE: tag:0x1453549e978 OK
+I0000 00:00:1797064723.557473   33976 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe270, error=OK, done=true, done_arg=0x14533a2e1e0, storage=0x14533a2e230)
+I0000 00:00:1797064723.557496   41372 call.cc:468] grpc_call_start_batch(call=0x14533af7f30, ops=0xe47ffed50, nops=1, tag=0xe47fff050, reserved=0)
+I0000 00:00:1797064723.557513   41372 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0xe47fff068
+I0000 00:00:1797064723.557534   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.557594   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0, nops=0, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.557623   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe270, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.557651   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.557684   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe350, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.557712   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.557741   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.557770   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.557797   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533a45db0)
+I0000 00:00:1797064723.557825   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.557855   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe680, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.557883   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533a457b0)
+I0000 00:00:1797064723.557912   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.557940   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.557967   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533a45db0)
+I0000 00:00:1797064723.558010   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
 key2 not found in cache
-I0000 00:00:1794584504.678991   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0x68719fdfc0, nops=1, tag=0x68719fe350, reserved=0)
-I0000 00:00:1794584504.679002   16068 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1823e0df6a0
-I0000 00:00:1794584504.679062   47224 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe350, error=OK, done=true, done_arg=0x1823e026190, storage=0x1823e0261e0)
-I0000 00:00:1794584504.679084   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.679090   43184 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba9e0, tag=0x68749ff640, error=OK, done=true, done_arg=0x1823e025190, storage=0x1823e0251e0)
-I0000 00:00:1794584504.679107   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0, nops=0, tag=0x68719fe350, reserved=0)
-I0000 00:00:1794584504.679125   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe350, error=OK, done=true, done_arg=0, storage=0x1823fb0adc0)
-I0000 00:00:1794584504.679126    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba9e0]: OP_COMPLETE: tag:0x68749ff640 OK
-I0000 00:00:1794584504.679138   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.679146   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0x68719fe0d0, nops=1, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.679153    7452 call.cc:468] grpc_call_start_batch(call=0x1823e0ed490, ops=0x68749ff6e0, nops=1, tag=0x68749ffa10, reserved=0)
-I0000 00:00:1794584504.679155   16068 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0x68719fe3d8
-I0000 00:00:1794584504.679164    7452 filter_stack_call.cc:766] ops[0]: SEND_STATUS_FROM_SERVER status=13 details=db failure(nil)
-I0000 00:00:1794584504.679234    7452 filter_stack_call.cc:359] set_final_status SVR OK
-I0000 00:00:1794584504.679238   24516 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba9e0, tag=0x68749ffa10, error=OK, done=true, done_arg=0x1823e025b90, storage=0x1823e025be0)
-I0000 00:00:1794584504.679248    7452 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba9e0, tag=0x1823e043a50, error=OK, done=true, done_arg=0x1823e025490, storage=0x1823e0254e0)
-I0000 00:00:1794584504.679252   29776 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe3b0, error=OK, done=true, done_arg=0x1823e026d90, storage=0x1823e026de0)
-I0000 00:00:1794584504.679271    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba9e0]: OP_COMPLETE: tag:0x68749ffa10 OK
-I0000 00:00:1794584504.679310    7452 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0ba9e0)
-I0000 00:00:1794584504.679285   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.679333    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba9e0]: OP_COMPLETE: tag:0x1823e043a50 OK
-I0000 00:00:1794584504.679337   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0, nops=0, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.679341    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba9e0]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.679345   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe3b0, error=OK, done=true, done_arg=0, storage=0x1823fb0aee0)
-I0000 00:00:1794584504.679347    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0f1050)
-I0000 00:00:1794584504.679358   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.679370    7452 filter_stack_call.cc:271] grpc_call_unref(c=0x1823e0ed490)
-I0000 00:00:1794584504.679377   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe480, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.679390   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823fb0ad90)
-I0000 00:00:1794584504.679398    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0ee488)
-I0000 00:00:1794584504.679400   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.679407   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.679415    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0f0e00)
-I0000 00:00:1794584504.679416   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823fb0ad90)
-I0000 00:00:1794584504.679426    7452 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0ba9e0)
-I0000 00:00:1794584504.679432   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.679434    7452 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0ba9e0)
-I0000 00:00:1794584504.679445   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe7b0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.679455   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823fb0aeb0)
-I0000 00:00:1794584504.679454    7452 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0a0b50, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 16910199, clock_type: 0 }, reserved=0)
-I0000 00:00:1794584504.679464   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.679471   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.679479   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823fb0ae50)
-I0000 00:00:1794584504.679486   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719feba0 OK
+I0000 00:00:1797064723.558057   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0xe44ffde80, nops=1, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.558084   25204 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1453546e750
+I0000 00:00:1797064723.558213   30364 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe210, error=OK, done=true, done_arg=0x14533a2ede0, storage=0x14533a2ee30)
+I0000 00:00:1797064723.558264   43696 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ce0, tag=0xe47fff050, error=OK, done=true, done_arg=0x14533a2eae0, storage=0x14533a2eb30)
+I0000 00:00:1797064723.558277   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.558331   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0, nops=0, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.558342   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ce0]: OP_COMPLETE: tag:0xe47fff050 OK
+I0000 00:00:1797064723.558367   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe210, error=OK, done=true, done_arg=0, storage=0x14533a45db0)
+I0000 00:00:1797064723.558386   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.558405   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0xe44ffdf90, nops=1, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.558410   41372 call.cc:468] grpc_call_start_batch(call=0x14533af7f30, ops=0xe47fff0f0, nops=1, tag=0xe47fff420, reserved=0)
+I0000 00:00:1797064723.558419   25204 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0xe44ffe298
+I0000 00:00:1797064723.558432   41372 filter_stack_call.cc:766] ops[0]: SEND_STATUS_FROM_SERVER status=13 details=db failure(nil)
+I0000 00:00:1797064723.558598   40344 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ce0, tag=0xe47fff420, error=OK, done=true, done_arg=0x14533a2ebe0, storage=0x14533a2ec30)
+I0000 00:00:1797064723.558600   41372 filter_stack_call.cc:359] set_final_status SVR OK
+I0000 00:00:1797064723.558651    9476 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe270, error=OK, done=true, done_arg=0x14533a2f2e0, storage=0x14533a2f330)
+I0000 00:00:1797064723.558654   41372 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ce0, tag=0x14533a3f3b0, error=OK, done=true, done_arg=0x14533a2e0e0, storage=0x14533a2e130)
+I0000 00:00:1797064723.558700   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.558707   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ce0]: OP_COMPLETE: tag:0xe47fff420 OK
+I0000 00:00:1797064723.558723   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0, nops=0, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.558728   41372 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad7ce0)
+I0000 00:00:1797064723.558734   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe270, error=OK, done=true, done_arg=0, storage=0x14533a45960)
+I0000 00:00:1797064723.558737   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ce0]: OP_COMPLETE: tag:0x14533a3f3b0 OK
+I0000 00:00:1797064723.558748   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.558749   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ce0]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.558760   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1453549e8c0)
+I0000 00:00:1797064723.558760   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe350, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.558772   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.558769   41372 filter_stack_call.cc:271] grpc_call_unref(c=0x14533af7f30)
+I0000 00:00:1797064723.558781   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.558796   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.558808   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533a45ba0)
+I0000 00:00:1797064723.558814   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x14533af8f28)
+I0000 00:00:1797064723.558819   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.558831   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe680, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.558844   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1453549e670)
+I0000 00:00:1797064723.558843   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533a45960)
+I0000 00:00:1797064723.558860   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.558860   41372 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad7ce0)
+I0000 00:00:1797064723.558869   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.558871   41372 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad7ce0)
+I0000 00:00:1797064723.558880   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533a45960)
+I0000 00:00:1797064723.558898   41372 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14533a9d2a0, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 19648499, clock_type: 0 }, reserved=0)
+I0000 00:00:1797064723.558908   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
 key2 found in map
-I0000 00:00:1794584504.679500   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe480, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.679508   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823fb0ae50)
-I0000 00:00:1794584504.679515   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.679522   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.679528   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823fb0ae20)
-I0000 00:00:1794584504.679536   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.679543   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe7b0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.679551   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823fb0ae80)
-I0000 00:00:1794584504.679558   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.679566   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.679572   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823fb0af10)
-I0000 00:00:1794584504.679581   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.679591   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0x68719fe210, nops=1, tag=0x68719fe4e0, reserved=0)
-I0000 00:00:1794584504.679599   16068 filter_stack_call.cc:766] ops[0]: SEND_CLOSE_FROM_CLIENT
-I0000 00:00:1794584504.679611   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe4e0, error=OK, done=true, done_arg=0x1823e026b90, storage=0x1823e026be0)
-I0000 00:00:1794584504.679621   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe4e0 OK
-I0000 00:00:1794584504.679629   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0caed0, ops=0, nops=0, tag=0x68719fe4e0, reserved=0)
-I0000 00:00:1794584504.679637   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe4e0, error=OK, done=true, done_arg=0, storage=0x1823fb0ad90)
-I0000 00:00:1794584504.679645   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe4e0 OK
-I0000 00:00:1794584504.679653   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe5c0, nops=0, tag=0x68719fe890, reserved=0)
-I0000 00:00:1794584504.679659   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe890, error=OK, done=true, done_arg=0, storage=0x1823fb0ae50)
-I0000 00:00:1794584504.679668   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe890 OK
-I0000 00:00:1794584504.679674   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719fe890, reserved=0)
-I0000 00:00:1794584504.679682   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe890, error=OK, done=true, done_arg=0, storage=0x1823fb0aee0)
-I0000 00:00:1794584504.679689   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe890 OK
-I0000 00:00:1794584504.679697   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0x68719fe520, nops=0, tag=0x68719fe830, reserved=0)
-I0000 00:00:1794584504.679704   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe830, error=OK, done=true, done_arg=0, storage=0x1823fb0aee0)
-I0000 00:00:1794584504.679712   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe830 OK
-I0000 00:00:1794584504.679720   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0c9580, ops=0, nops=0, tag=0x68719fe830, reserved=0)
-I0000 00:00:1794584504.679727   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba7d0, tag=0x68719fe830, error=OK, done=true, done_arg=0, storage=0x1823fb0aeb0)
-I0000 00:00:1794584504.679735   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba7d0]: OP_COMPLETE: tag:0x68719fe830 OK
-I0000 00:00:1794584504.679742   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0ba7d0)
-I0000 00:00:1794584504.679749   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0ba7d0)
-I0000 00:00:1794584504.679755   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.679763   16068 filter_stack_call.cc:271] grpc_call_unref(c=0x1823e0c9580)
-I0000 00:00:1794584504.679770   16068 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
-I0000 00:00:1794584504.679786   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0bb220)
-I0000 00:00:1794584504.679802   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0bb220)
-I0000 00:00:1794584504.679814   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.679820   16068 filter_stack_call.cc:271] grpc_call_unref(c=0x1823e0caed0)
-I0000 00:00:1794584504.679828   16068 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
-I0000 00:00:1794584504.679884   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0ca728)
-I0000 00:00:1794584504.679896   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0ca6d8)
-I0000 00:00:1794584504.679906   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x68719fee20)
-I0000 00:00:1794584504.679912   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x68719fedd0)
+I0000 00:00:1797064723.558934   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe350, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.558948   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533a45960)
+I0000 00:00:1797064723.558958   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.558967   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.558987   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533a457b0)
+I0000 00:00:1797064723.559008   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.559026   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe680, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.559042   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533a45ba0)
+I0000 00:00:1797064723.559059   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.559075   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.559093   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533a457b0)
+I0000 00:00:1797064723.559112   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.559131   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0xe44ffe0d0, nops=1, tag=0xe44ffe3a0, reserved=0)
+I0000 00:00:1797064723.559148   25204 filter_stack_call.cc:766] ops[0]: SEND_CLOSE_FROM_CLIENT
+I0000 00:00:1797064723.559171   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe3a0, error=OK, done=true, done_arg=0x14533a2e4e0, storage=0x14533a2e530)
+I0000 00:00:1797064723.559191   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe3a0 OK
+I0000 00:00:1797064723.559210   25204 call.cc:468] grpc_call_start_batch(call=0x14533aec750, ops=0, nops=0, tag=0xe44ffe3a0, reserved=0)
+I0000 00:00:1797064723.559226   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe3a0, error=OK, done=true, done_arg=0, storage=0x14533a45db0)
+I0000 00:00:1797064723.559243   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe3a0 OK
+I0000 00:00:1797064723.559260   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe490, nops=0, tag=0xe44ffe760, reserved=0)
+I0000 00:00:1797064723.559278   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe760, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.559296   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe760 OK
+I0000 00:00:1797064723.559314   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffe760, reserved=0)
+I0000 00:00:1797064723.559332   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe760, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.559353   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe760 OK
+I0000 00:00:1797064723.559368   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0xe44ffe3f0, nops=0, tag=0xe44ffe700, reserved=0)
+I0000 00:00:1797064723.559379   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe700, error=OK, done=true, done_arg=0, storage=0x14533a45ba0)
+I0000 00:00:1797064723.559388   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe700 OK
+I0000 00:00:1797064723.559404   25204 call.cc:468] grpc_call_start_batch(call=0x14533aded70, ops=0, nops=0, tag=0xe44ffe700, reserved=0)
+I0000 00:00:1797064723.559415   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe700, error=OK, done=true, done_arg=0, storage=0x14533a462f0)
+I0000 00:00:1797064723.559424   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe700 OK
+I0000 00:00:1797064723.559437   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad7ad0)
+I0000 00:00:1797064723.559447   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad7ad0)
+I0000 00:00:1797064723.559455   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.559466   25204 filter_stack_call.cc:271] grpc_call_unref(c=0x14533aded70)
+I0000 00:00:1797064723.559475   25204 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
+I0000 00:00:1797064723.559498   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad76b0)
+I0000 00:00:1797064723.559522   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad76b0)
+I0000 00:00:1797064723.559551   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.559570   25204 filter_stack_call.cc:271] grpc_call_unref(c=0x14533aec750)
+I0000 00:00:1797064723.559586   25204 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
+I0000 00:00:1797064723.559717   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x14533aebfa8)
+I0000 00:00:1797064723.559743   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x14533aebf58)
+I0000 00:00:1797064723.559755   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0xe44ffecd0)
+I0000 00:00:1797064723.559762   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0xe44ffec80)
   [TRACE_CASE_A1_UPSTREAM] steps=3 server_reads=2 writes_done_ok=true finish_code=0 finish_msg="" finish_ms=0
     step[0] key=key1 write_ok=true read_ok=true value="value1"
     step[1] key=key2 write_ok=true read_ok=true value=""
     step[2] key=key2 write_ok=true read_ok=true value=""
   [TRACE_CASE_A1_UPSTREAM BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=2 post_recv_msg=2 pre_send_close=1 post_recv_status=0 pre_send_cancel=0 observed_status=<NONE>
-I0000 00:00:1794584504.679933   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.679941   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.679947   16068 chttp2_connector.cc:307] grpc_channel_create(target=127.0.0.1:36744, creds=0x1823e0de920, args=0x68719fecc0)
-I0000 00:00:1794584504.679992   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.680003   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.680011   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.680019   16068 transport_credentials.cc:33] grpc_channel_credentials_release(creds=0x1823e0de920)
-I0000 00:00:1794584504.680025   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.680034   16068 channel.cc:119] grpc_channel_register_call(channel=0x1823e03f2e0, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
-I0000 00:00:1794584504.680043   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.680050   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.680058   16068 channel.cc:133] grpc_channel_create_registered_call(channel=0x1823e03f2e0, parent_call=0, propagation_mask=65535, completion_queue=0x1823e0bb220, registered_call_handle=0x1823e03ec60, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.680079   16068 grpc_context.cc:27] grpc_census_call_set_context(call=0x1823e0f9e90, census_context=0)
-I0000 00:00:1794584504.680090   16068 channel.cc:119] grpc_channel_register_call(channel=0x1823e03f2e0, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
-I0000 00:00:1794584504.680098   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.680104   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.680112   16068 channel.cc:133] grpc_channel_create_registered_call(channel=0x1823e03f2e0, parent_call=0, propagation_mask=65535, completion_queue=0x1823e0bb430, registered_call_handle=0x1823e03ec60, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.680122   16068 grpc_context.cc:27] grpc_census_call_set_context(call=0x1823e0e2250, census_context=0)
-I0000 00:00:1794584504.680129   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0x68719fe160, nops=1, tag=0x68719fe450, reserved=0)
-I0000 00:00:1794584504.680137   16068 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
-I0000 00:00:1794584504.683855   48324 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe450, error=OK, done=true, done_arg=0x1823e026990, storage=0x1823e0269e0)
-I0000 00:00:1794584504.683880   43184 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x1823fb0c008
-I0000 00:00:1794584504.683897   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe450 OK
-I0000 00:00:1794584504.683930   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0, nops=0, tag=0x68719fe450, reserved=0)
-I0000 00:00:1794584504.683933   43184 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.683946   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe450, error=OK, done=true, done_arg=0, storage=0x1823e0f43c0)
-I0000 00:00:1794584504.683966   43184 metadata_array.cc:27] grpc_metadata_array_init(array=0x1823fb02790)
-I0000 00:00:1794584504.683971   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe450 OK
-I0000 00:00:1794584504.683981   43184 completion_queue.cc:761] cq_end_op_for_next(cq=0x1823e0a0b50, tag=0x1823fb02750, error=OK, done=true, done_arg=0x1823e04c070, storage=0x1823e04c098)
-I0000 00:00:1794584504.683983   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0x68719fe550, nops=0, tag=0x68719fe840, reserved=0)
-I0000 00:00:1794584504.683995   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe840, error=OK, done=true, done_arg=0, storage=0x1823e0f4240)
-I0000 00:00:1794584504.684004   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe840 OK
-I0000 00:00:1794584504.684003    7452 completion_queue.cc:1101] RETURN_EVENT[0x1823e0a0b50]: OP_COMPLETE: tag:0x1823fb02750 OK
-I0000 00:00:1794584504.684016   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0, nops=0, tag=0x68719fe840, reserved=0)
-I0000 00:00:1794584504.684029    7452 call.cc:468] grpc_call_start_batch(call=0x1823fb0b010, ops=0x68749ffbc0, nops=1, tag=0x1823fb0dbe0, reserved=0)
-I0000 00:00:1794584504.684035   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe840, error=OK, done=true, done_arg=0, storage=0x1823e0f4570)
-I0000 00:00:1794584504.684041    7452 filter_stack_call.cc:766] ops[0]: RECV_CLOSE_ON_SERVER cancelled=0x1823fb0dc4c
-I0000 00:00:1794584504.684046   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe840 OK
-I0000 00:00:1794584504.684053    7452 call.cc:468] grpc_call_start_batch(call=0x1823fb0b010, ops=0x68749ff340, nops=1, tag=0x68749ff640, reserved=0)
-I0000 00:00:1794584504.684062    7452 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0x68749ff658
-I0000 00:00:1794584504.684064   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0x68719fdfc0, nops=1, tag=0x68719fe350, reserved=0)
+I0000 00:00:1797064723.559799   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.559810   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.559819   25204 chttp2_connector.cc:307] grpc_channel_create(target=127.0.0.1:53536, creds=0x14533ad3fc0, args=0xe44ffeb70)
+I0000 00:00:1797064723.559916   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.559945   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.559965   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.559979   25204 transport_credentials.cc:33] grpc_channel_credentials_release(creds=0x14533ad3fc0)
+I0000 00:00:1797064723.559990   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.560000   25204 channel.cc:119] grpc_channel_register_call(channel=0x14535471620, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
+I0000 00:00:1797064723.560014   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.560024   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.560037   25204 channel.cc:133] grpc_channel_create_registered_call(channel=0x14535471620, parent_call=0, propagation_mask=65535, completion_queue=0x14533ad76b0, registered_call_handle=0x14535471100, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.560055   25204 grpc_context.cc:27] grpc_census_call_set_context(call=0x14533ade720, census_context=0)
+I0000 00:00:1797064723.560068   25204 channel.cc:119] grpc_channel_register_call(channel=0x14535471620, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
+I0000 00:00:1797064723.560080   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.560087   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.560098   25204 channel.cc:133] grpc_channel_create_registered_call(channel=0x14535471620, parent_call=0, propagation_mask=65535, completion_queue=0x14533ad6210, registered_call_handle=0x14535471100, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.560111   25204 grpc_context.cc:27] grpc_census_call_set_context(call=0x14533aebeb0, census_context=0)
+I0000 00:00:1797064723.560120   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffe020, nops=1, tag=0xe44ffe310, reserved=0)
+I0000 00:00:1797064723.560131   25204 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
+I0000 00:00:1797064723.565170   38680 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x145354aef48
+I0000 00:00:1797064723.565279   38680 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.565304   38680 metadata_array.cc:27] grpc_metadata_array_init(array=0x145354b1210)
+I0000 00:00:1797064723.565319   38680 completion_queue.cc:761] cq_end_op_for_next(cq=0x14533a9d2a0, tag=0x145354b11d0, error=OK, done=true, done_arg=0x14533a2ffd0, storage=0x14533a2fff8)
+I0000 00:00:1797064723.565311   37992 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe310, error=OK, done=true, done_arg=0x14533a2eee0, storage=0x14533a2ef30)
+I0000 00:00:1797064723.565356   41372 completion_queue.cc:1101] RETURN_EVENT[0x14533a9d2a0]: OP_COMPLETE: tag:0x145354b11d0 OK
+I0000 00:00:1797064723.565373   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe310 OK
+I0000 00:00:1797064723.565406   41372 call.cc:468] grpc_call_start_batch(call=0x145354adf50, ops=0xe47fff5d0, nops=1, tag=0x145354b0b20, reserved=0)
+I0000 00:00:1797064723.565413   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe310, reserved=0)
+I0000 00:00:1797064723.565424   41372 filter_stack_call.cc:766] ops[0]: RECV_CLOSE_ON_SERVER cancelled=0x145354b0b8c
+I0000 00:00:1797064723.565428   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe310, error=OK, done=true, done_arg=0, storage=0x14533af4b30)
+I0000 00:00:1797064723.565445   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe310 OK
+I0000 00:00:1797064723.565446   41372 call.cc:468] grpc_call_start_batch(call=0x145354adf50, ops=0xe47ffed50, nops=1, tag=0xe47fff050, reserved=0)
+I0000 00:00:1797064723.565463   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0xe44ffe420, nops=0, tag=0xe44ffe710, reserved=0)
+I0000 00:00:1797064723.565465   41372 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0xe47fff068
+I0000 00:00:1797064723.565477   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe710, error=OK, done=true, done_arg=0, storage=0x14533af4a70)
+I0000 00:00:1797064723.565490   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe710 OK
+I0000 00:00:1797064723.565503   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0, nops=0, tag=0xe44ffe710, reserved=0)
+I0000 00:00:1797064723.565517   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe710, error=OK, done=true, done_arg=0, storage=0x14533af4d40)
+I0000 00:00:1797064723.565530   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe710 OK
 key1 not found in cache
-I0000 00:00:1794584504.684073   16068 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1823e0df480
-I0000 00:00:1794584504.684143   47304 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe350, error=OK, done=true, done_arg=0x1823e026b90, storage=0x1823e026be0)
-I0000 00:00:1794584504.684164   29776 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb640, tag=0x68749ff640, error=OK, done=true, done_arg=0x1823fb0de10, storage=0x1823fb0de60)
-I0000 00:00:1794584504.684171   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.684192   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0, nops=0, tag=0x68719fe350, reserved=0)
-I0000 00:00:1794584504.684195    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb640]: OP_COMPLETE: tag:0x68749ff640 OK
-I0000 00:00:1794584504.684207   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe350, error=OK, done=true, done_arg=0, storage=0x1823e0f4210)
-I0000 00:00:1794584504.684214    7452 call.cc:468] grpc_call_start_batch(call=0x1823fb0b010, ops=0x68749ff290, nops=2, tag=0x1823fb02a98, reserved=0)
-I0000 00:00:1794584504.684216   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.684226    7452 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
-I0000 00:00:1794584504.684235   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0x68719fe0d0, nops=2, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.684238    7452 filter_stack_call.cc:766] ops[1]: SEND_MESSAGE ptr=0x1823e0e0cf0
-I0000 00:00:1794584504.684244   16068 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x1823e0f4698
-I0000 00:00:1794584504.684252   16068 filter_stack_call.cc:766] ops[1]: RECV_MESSAGE ptr=0x68719fe3d8
-I0000 00:00:1794584504.684301   41352 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb640, tag=0x1823fb02a98, error=OK, done=true, done_arg=0x1823fb0dee0, storage=0x1823fb0df30)
-I0000 00:00:1794584504.684331    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb640]: OP_COMPLETE: tag:0x1823fb02a98 OK
-I0000 00:00:1794584504.684339   44640 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe3b0, error=OK, done=true, done_arg=0x1823e026090, storage=0x1823e0260e0)
-I0000 00:00:1794584504.684348    7452 call.cc:468] grpc_call_start_batch(call=0x1823fb0b010, ops=0x68749ff340, nops=1, tag=0x68749ff640, reserved=0)
-I0000 00:00:1794584504.684359    7452 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0x68749ff658
-I0000 00:00:1794584504.684381   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.684406   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0, nops=0, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.684418   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe3b0, error=OK, done=true, done_arg=0, storage=0x1823e0f4570)
-I0000 00:00:1794584504.684430   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.684443   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0x68719fe480, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.684453   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823e0f4510)
-I0000 00:00:1794584504.684462   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.684473   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.684481   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823e0f4420)
-I0000 00:00:1794584504.684491   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.684502   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0x68719fe7b0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.684512   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823e0f43c0)
-I0000 00:00:1794584504.684520   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.684530   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.684538   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823e0f4330)
-I0000 00:00:1794584504.684549   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.684558   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0x68719fe210, nops=1, tag=0x68719fe4e0, reserved=0)
-I0000 00:00:1794584504.684568   16068 filter_stack_call.cc:766] ops[0]: SEND_CLOSE_FROM_CLIENT
-I0000 00:00:1794584504.684626   47224 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe4e0, error=OK, done=true, done_arg=0x1823e025490, storage=0x1823e0254e0)
-I0000 00:00:1794584504.684649   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe4e0 OK
-I0000 00:00:1794584504.684655   29236 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb640, tag=0x68749ff640, error=OK, done=true, done_arg=0x1823fb0de10, storage=0x1823fb0de60)
-I0000 00:00:1794584504.684671   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0e2250, ops=0, nops=0, tag=0x68719fe4e0, reserved=0)
-I0000 00:00:1794584504.684681   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb430, tag=0x68719fe4e0, error=OK, done=true, done_arg=0, storage=0x1823e0f4510)
-I0000 00:00:1794584504.684684    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb640]: OP_COMPLETE: tag:0x68749ff640 OK
-I0000 00:00:1794584504.684693   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb430]: OP_COMPLETE: tag:0x68719fe4e0 OK
-I0000 00:00:1794584504.684703   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0x68719fe5c0, nops=0, tag=0x68719fe890, reserved=0)
-I0000 00:00:1794584504.684713   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe890, error=OK, done=true, done_arg=0, storage=0x1823e0f43c0)
-I0000 00:00:1794584504.684721   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe890 OK
-I0000 00:00:1794584504.684731   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0, nops=0, tag=0x68719fe890, reserved=0)
-I0000 00:00:1794584504.684739   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe890, error=OK, done=true, done_arg=0, storage=0x1823e0f4420)
-I0000 00:00:1794584504.684749   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe890 OK
-I0000 00:00:1794584504.684758   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0x68719fe520, nops=0, tag=0x68719fe830, reserved=0)
-I0000 00:00:1794584504.684768   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe830, error=OK, done=true, done_arg=0, storage=0x1823e0f4540)
-I0000 00:00:1794584504.684779   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe830 OK
-I0000 00:00:1794584504.684787   16068 call.cc:468] grpc_call_start_batch(call=0x1823e0f9e90, ops=0, nops=0, tag=0x68719fe830, reserved=0)
-I0000 00:00:1794584504.684797   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe830, error=OK, done=true, done_arg=0, storage=0x1823e0f4420)
-I0000 00:00:1794584504.684805   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe830 OK
-I0000 00:00:1794584504.684815   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0bb220)
-I0000 00:00:1794584504.684823   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0bb220)
-I0000 00:00:1794584504.684833   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.684840   16068 filter_stack_call.cc:271] grpc_call_unref(c=0x1823e0f9e90)
-I0000 00:00:1794584504.684850   16068 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
-I0000 00:00:1794584504.684864   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0bb430)
-I0000 00:00:1794584504.684875   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0bb430)
-I0000 00:00:1794584504.684882   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.684892   16068 filter_stack_call.cc:271] grpc_call_unref(c=0x1823e0e2250)
-I0000 00:00:1794584504.684899   16068 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
-I0000 00:00:1794584504.684979   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0f46e8)
-I0000 00:00:1794584504.684997   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0f4698)
-I0000 00:00:1794584504.685005   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x68719fee20)
-I0000 00:00:1794584504.685014   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x68719fedd0)
-I0000 00:00:1794584504.685028   48324 filter_stack_call.cc:359] set_final_status SVR UNKNOWN:Error received from peer ipv4:127.0.0.1:36745 {grpc_status:1, grpc_message:"Received RST_STREAM with error code 8"}
-I0000 00:00:1794584504.685051   48324 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb640, tag=0x1823fb0dbe0, error=OK, done=true, done_arg=0x1823fb0dd40, storage=0x1823fb0dd90)
-I0000 00:00:1794584504.835598    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb640]: OP_COMPLETE: tag:0x1823fb0dbe0 OK
-I0000 00:00:1794584504.835761    7452 call.cc:468] grpc_call_start_batch(call=0x1823fb0b010, ops=0x68749ff6e0, nops=1, tag=0x68749ffa10, reserved=0)
+I0000 00:00:1797064723.565560   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffde80, nops=1, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.565575   25204 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1453546eb90
+I0000 00:00:1797064723.565676   40344 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe210, error=OK, done=true, done_arg=0x14533a2eae0, storage=0x14533a2eb30)
+I0000 00:00:1797064723.565721   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.565723   29344 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0xe47fff050, error=OK, done=true, done_arg=0x145354b0d50, storage=0x145354b0da0)
+I0000 00:00:1797064723.565750   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.565767   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe210, error=OK, done=true, done_arg=0, storage=0x14533af4b60)
+I0000 00:00:1797064723.565768   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0xe47fff050 OK
+I0000 00:00:1797064723.565783   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.565795   41372 call.cc:468] grpc_call_start_batch(call=0x145354adf50, ops=0xe47ffeca0, nops=2, tag=0x145354b1518, reserved=0)
+I0000 00:00:1797064723.565796   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffdf90, nops=2, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.565810   41372 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
+I0000 00:00:1797064723.565813   25204 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x14533afb0f8
+I0000 00:00:1797064723.565821   41372 filter_stack_call.cc:766] ops[1]: SEND_MESSAGE ptr=0x1453546fa70
+I0000 00:00:1797064723.565824   25204 filter_stack_call.cc:766] ops[1]: RECV_MESSAGE ptr=0xe44ffe298
+I0000 00:00:1797064723.565909   41156 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0x145354b1518, error=OK, done=true, done_arg=0x145354b0e20, storage=0x145354b0e70)
+I0000 00:00:1797064723.565943   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0x145354b1518 OK
+I0000 00:00:1797064723.565949   37812 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe270, error=OK, done=true, done_arg=0x14533a2f0e0, storage=0x14533a2f130)
+I0000 00:00:1797064723.565970   41372 call.cc:468] grpc_call_start_batch(call=0x145354adf50, ops=0xe47ffed50, nops=1, tag=0xe47fff050, reserved=0)
+I0000 00:00:1797064723.565981   41372 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0xe47fff068
+I0000 00:00:1797064723.565988   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.566017   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.566030   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe270, error=OK, done=true, done_arg=0, storage=0x14533af4a70)
+I0000 00:00:1797064723.566041   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.566054   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0xe44ffe350, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.566068   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533af4da0)
+I0000 00:00:1797064723.566088   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.566100   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.566111   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533af4ce0)
+I0000 00:00:1797064723.566120   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.566133   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0xe44ffe680, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.566144   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533af4bc0)
+I0000 00:00:1797064723.566153   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.566164   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.566172   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533af4b60)
+I0000 00:00:1797064723.566183   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.566193   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffe0d0, nops=1, tag=0xe44ffe3a0, reserved=0)
+I0000 00:00:1797064723.566204   25204 filter_stack_call.cc:766] ops[0]: SEND_CLOSE_FROM_CLIENT
+I0000 00:00:1797064723.566273   30364 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe3a0, error=OK, done=true, done_arg=0x14533a2ebe0, storage=0x14533a2ec30)
+I0000 00:00:1797064723.566299   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe3a0 OK
+I0000 00:00:1797064723.566309   32552 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0xe47fff050, error=OK, done=true, done_arg=0x145354b0d50, storage=0x145354b0da0)
+I0000 00:00:1797064723.566324   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe3a0, reserved=0)
+I0000 00:00:1797064723.566350   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0xe47fff050 OK
+I0000 00:00:1797064723.566353   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6210, tag=0xe44ffe3a0, error=OK, done=true, done_arg=0, storage=0x14533af4a70)
+I0000 00:00:1797064723.566387   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6210]: OP_COMPLETE: tag:0xe44ffe3a0 OK
+I0000 00:00:1797064723.566408   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0xe44ffe490, nops=0, tag=0xe44ffe760, reserved=0)
+I0000 00:00:1797064723.566421   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe760, error=OK, done=true, done_arg=0, storage=0x14533af4b00)
+I0000 00:00:1797064723.566433   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe760 OK
+I0000 00:00:1797064723.566445   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0, nops=0, tag=0xe44ffe760, reserved=0)
+I0000 00:00:1797064723.566453   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe760, error=OK, done=true, done_arg=0, storage=0x14533af4a70)
+I0000 00:00:1797064723.566465   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe760 OK
+I0000 00:00:1797064723.566475   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0xe44ffe3f0, nops=0, tag=0xe44ffe700, reserved=0)
+I0000 00:00:1797064723.566486   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe700, error=OK, done=true, done_arg=0, storage=0x14533af4aa0)
+I0000 00:00:1797064723.566494   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe700 OK
+I0000 00:00:1797064723.566505   25204 call.cc:468] grpc_call_start_batch(call=0x14533ade720, ops=0, nops=0, tag=0xe44ffe700, reserved=0)
+I0000 00:00:1797064723.566514   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad76b0, tag=0xe44ffe700, error=OK, done=true, done_arg=0, storage=0x14533af4aa0)
+I0000 00:00:1797064723.566525   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad76b0]: OP_COMPLETE: tag:0xe44ffe700 OK
+I0000 00:00:1797064723.566534   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad76b0)
+I0000 00:00:1797064723.566544   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad76b0)
+I0000 00:00:1797064723.566553   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.566563   25204 filter_stack_call.cc:271] grpc_call_unref(c=0x14533ade720)
+I0000 00:00:1797064723.566572   25204 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
+I0000 00:00:1797064723.566594   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad6210)
+I0000 00:00:1797064723.566605   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad6210)
+I0000 00:00:1797064723.566613   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.566624   25204 filter_stack_call.cc:271] grpc_call_unref(c=0x14533aebeb0)
+I0000 00:00:1797064723.566631   25204 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
+I0000 00:00:1797064723.566723   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x14533afb148)
+I0000 00:00:1797064723.566742   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x14533afb0f8)
+I0000 00:00:1797064723.566751   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0xe44ffecd0)
+I0000 00:00:1797064723.566794   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0xe44ffec80)
+I0000 00:00:1797064723.566836   38680 filter_stack_call.cc:359] set_final_status SVR UNKNOWN:Error received from peer ipv4:127.0.0.1:53537 {grpc_status:1, grpc_message:"Received RST_STREAM with error code 8"}
+I0000 00:00:1797064723.566863   38680 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0x145354b0b20, error=OK, done=true, done_arg=0x145354b0c80, storage=0x145354b0cd0)
+I0000 00:00:1797064723.729265   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0x145354b0b20 OK
+I0000 00:00:1797064723.729387   41372 call.cc:468] grpc_call_start_batch(call=0x145354adf50, ops=0xe47fff0f0, nops=1, tag=0xe47fff420, reserved=0)
   [TRACE_CASE_B1_UPSTREAM] server_exited=1 server_saw_cancelled=true
   [TRACE_CASE_B1_UPSTREAM] steps=1 server_reads=1 writes_done_ok=true finish_code=0 finish_msg="" finish_ms=0
     step[0] key=key1 write_ok=true read_ok=true value="value1"
   [TRACE_CASE_B1_UPSTREAM BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=1 post_recv_status=0 pre_send_cancel=0 observed_status=<NONE>
 === TRACE RUN: Case B1 with FixedCachingInterceptor ===
-I0000 00:00:1794584504.835788    7452 filter_stack_call.cc:766] ops[0]: SEND_STATUS_FROM_SERVER status=0 details=(null)
+I0000 00:00:1797064723.729413   41372 filter_stack_call.cc:766] ops[0]: SEND_STATUS_FROM_SERVER status=0 details=(null)
 key=x-server-commit value=63 6f 6d 6d 69 74 74 65 64 'committed'
-I0000 00:00:1794584504.835812   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.835840   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.835840    7452 filter_stack_call.cc:336] CancelWithError SVR CANCELLED
-I0000 00:00:1794584504.835853   16068 chttp2_connector.cc:307] grpc_channel_create(target=127.0.0.1:36744, creds=0x1823e0de920, args=0x68719fecc0)
-I0000 00:00:1794584504.835859    7452 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb640, tag=0x68749ffa10, error=CANCELLED, done=true, done_arg=0x1823fb0dfb0, storage=0x1823fb0e000)
-I0000 00:00:1794584504.835943    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb640]: OP_COMPLETE: tag:0x68749ffa10 ERROR
-I0000 00:00:1794584504.835958   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.835970    7452 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0bb640)
-I0000 00:00:1794584504.835973   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.835989    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb640]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.836000   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.836004    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb640]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.836021   16068 transport_credentials.cc:33] grpc_channel_credentials_release(creds=0x1823e0de920)
-I0000 00:00:1794584504.836041   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.836041    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823fb029e0)
-I0000 00:00:1794584504.836053   16068 channel.cc:119] grpc_channel_register_call(channel=0x1823e03f020, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
-I0000 00:00:1794584504.836061    7452 filter_stack_call.cc:271] grpc_call_unref(c=0x1823fb0b010)
-I0000 00:00:1794584504.836065   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.836076    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823fb0c008)
-I0000 00:00:1794584504.836079   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.836092   16068 channel.cc:133] grpc_channel_create_registered_call(channel=0x1823e03f020, parent_call=0, propagation_mask=65535, completion_queue=0x1823e0b9f90, registered_call_handle=0x1823e03f760, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.836101    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823fb02790)
-I0000 00:00:1794584504.836110   16068 grpc_context.cc:27] grpc_census_call_set_context(call=0x1823fb07de0, census_context=0)
-I0000 00:00:1794584504.836110    7452 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0bb640)
-I0000 00:00:1794584504.836121    7452 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0bb640)
-I0000 00:00:1794584504.836122   16068 channel.cc:119] grpc_channel_register_call(channel=0x1823e03f020, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
-I0000 00:00:1794584504.836133    7452 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0a0b50, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 173588800, clock_type: 0 }, reserved=0)
-I0000 00:00:1794584504.836147   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.836169   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.836184   16068 channel.cc:133] grpc_channel_create_registered_call(channel=0x1823e03f020, parent_call=0, propagation_mask=65535, completion_queue=0x1823e0bb220, registered_call_handle=0x1823e03f760, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.836202   16068 grpc_context.cc:27] grpc_census_call_set_context(call=0x1823fb08e90, census_context=0)
-I0000 00:00:1794584504.836214   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0x68719fe160, nops=1, tag=0x68719fe450, reserved=0)
-I0000 00:00:1794584504.836225   16068 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
-I0000 00:00:1794584504.841112   48852 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe450, error=OK, done=true, done_arg=0x1823e025f90, storage=0x1823e025fe0)
-I0000 00:00:1794584504.841158   41352 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x1823fafd948
-I0000 00:00:1794584504.841186   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe450 OK
-I0000 00:00:1794584504.841220   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0, nops=0, tag=0x68719fe450, reserved=0)
-I0000 00:00:1794584504.841230   41352 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
-I0000 00:00:1794584504.841234   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe450, error=OK, done=true, done_arg=0, storage=0x1823e0f5b60)
-I0000 00:00:1794584504.841244   41352 metadata_array.cc:27] grpc_metadata_array_init(array=0x1823faffc20)
-I0000 00:00:1794584504.841246   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe450 OK
-I0000 00:00:1794584504.841260   41352 completion_queue.cc:761] cq_end_op_for_next(cq=0x1823e0a0b50, tag=0x1823faffbe0, error=OK, done=true, done_arg=0x1823e04bf70, storage=0x1823e04bf98)
-I0000 00:00:1794584504.841261   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0x68719fe2d0, nops=0, tag=0x68719fe840, reserved=0)
-I0000 00:00:1794584504.841273   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe840, error=OK, done=true, done_arg=0, storage=0x1823e0f5b60)
-I0000 00:00:1794584504.841284   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe840 OK
-I0000 00:00:1794584504.841292   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0, nops=0, tag=0x68719fe840, reserved=0)
-I0000 00:00:1794584504.841294    7452 completion_queue.cc:1101] RETURN_EVENT[0x1823e0a0b50]: OP_COMPLETE: tag:0x1823faffbe0 OK
-I0000 00:00:1794584504.841303   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe840, error=OK, done=true, done_arg=0, storage=0x1823e0f5b90)
-I0000 00:00:1794584504.841318   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe840 OK
-I0000 00:00:1794584504.841332    7452 call.cc:468] grpc_call_start_batch(call=0x1823fafc950, ops=0x68749ffbc0, nops=1, tag=0x1823faff520, reserved=0)
-I0000 00:00:1794584504.841347    7452 filter_stack_call.cc:766] ops[0]: RECV_CLOSE_ON_SERVER cancelled=0x1823faff58c
-I0000 00:00:1794584504.841355   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0x68719fdfc0, nops=1, tag=0x68719fe350, reserved=0)
+I0000 00:00:1797064723.729428   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.729466   41372 filter_stack_call.cc:336] CancelWithError SVR CANCELLED
+I0000 00:00:1797064723.729470   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.729489   41372 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0xe47fff420, error=CANCELLED, done=true, done_arg=0x145354b0ef0, storage=0x145354b0f40)
+I0000 00:00:1797064723.729507   25204 chttp2_connector.cc:307] grpc_channel_create(target=127.0.0.1:53536, creds=0x14533ad3fc0, args=0xe44ffeb70)
+I0000 00:00:1797064723.729589   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0xe47fff420 ERROR
+I0000 00:00:1797064723.729611   41372 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad6a50)
+I0000 00:00:1797064723.729625   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.729636   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.729637   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.729656   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.729661   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x145354b1460)
+I0000 00:00:1797064723.729669   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.729672   41372 filter_stack_call.cc:271] grpc_call_unref(c=0x145354adf50)
+I0000 00:00:1797064723.729679   25204 transport_credentials.cc:33] grpc_channel_credentials_release(creds=0x14533ad3fc0)
+I0000 00:00:1797064723.729683   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x145354aef48)
+I0000 00:00:1797064723.729689   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.729701   25204 channel.cc:119] grpc_channel_register_call(channel=0x14535471db0, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
+I0000 00:00:1797064723.729712   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x145354b1210)
+I0000 00:00:1797064723.729718   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.729722   41372 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad6a50)
+I0000 00:00:1797064723.729731   41372 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad6a50)
+I0000 00:00:1797064723.729730   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.729742   41372 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14533a9d2a0, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 190492400, clock_type: 0 }, reserved=0)
+I0000 00:00:1797064723.729745   25204 channel.cc:133] grpc_channel_create_registered_call(channel=0x14535471db0, parent_call=0, propagation_mask=65535, completion_queue=0x14533ad7ad0, registered_call_handle=0x145354719f0, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.729775   25204 grpc_context.cc:27] grpc_census_call_set_context(call=0x14533aebeb0, census_context=0)
+I0000 00:00:1797064723.729801   25204 channel.cc:119] grpc_channel_register_call(channel=0x14535471db0, method=/keyvaluestore.KeyValueStore/GetValues, host=(null), reserved=0)
+I0000 00:00:1797064723.729820   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.729829   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.729843   25204 channel.cc:133] grpc_channel_create_registered_call(channel=0x14535471db0, parent_call=0, propagation_mask=65535, completion_queue=0x14533ad6e70, registered_call_handle=0x145354719f0, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.729859   25204 grpc_context.cc:27] grpc_census_call_set_context(call=0x145354adc90, census_context=0)
+I0000 00:00:1797064723.729874   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0xe44ffe020, nops=1, tag=0xe44ffe310, reserved=0)
+I0000 00:00:1797064723.729887   25204 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
+I0000 00:00:1797064723.733929   37992 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe310, error=OK, done=true, done_arg=0x14533a2dfe0, storage=0x14533a2e030)
+I0000 00:00:1797064723.733967   30364 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x145354a8448
+I0000 00:00:1797064723.734010   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe310 OK
+I0000 00:00:1797064723.734041   30364 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=1, polling_type=0)
+I0000 00:00:1797064723.734049   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0, nops=0, tag=0xe44ffe310, reserved=0)
+I0000 00:00:1797064723.734056   30364 metadata_array.cc:27] grpc_metadata_array_init(array=0x145354aa990)
+I0000 00:00:1797064723.734063   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe310, error=OK, done=true, done_arg=0, storage=0x14533afb1d0)
+I0000 00:00:1797064723.734067   30364 completion_queue.cc:761] cq_end_op_for_next(cq=0x14533a9d2a0, tag=0x145354aa950, error=OK, done=true, done_arg=0x14533a2f9d0, storage=0x14533a2f9f8)
+I0000 00:00:1797064723.734079   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe310 OK
+I0000 00:00:1797064723.734094   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffe2d0, nops=0, tag=0xe44ffe710, reserved=0)
+I0000 00:00:1797064723.734106   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe710, error=OK, done=true, done_arg=0, storage=0x14533afb0e0)
+I0000 00:00:1797064723.734106   41372 completion_queue.cc:1101] RETURN_EVENT[0x14533a9d2a0]: OP_COMPLETE: tag:0x145354aa950 OK
+I0000 00:00:1797064723.734117   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe710 OK
+I0000 00:00:1797064723.734134   41372 call.cc:468] grpc_call_start_batch(call=0x145354a7450, ops=0xe47fff5d0, nops=1, tag=0x145354aa020, reserved=0)
+I0000 00:00:1797064723.734138   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe710, reserved=0)
+I0000 00:00:1797064723.734148   41372 filter_stack_call.cc:766] ops[0]: RECV_CLOSE_ON_SERVER cancelled=0x145354aa08c
+I0000 00:00:1797064723.734162   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe710, error=OK, done=true, done_arg=0, storage=0x14533afb110)
+I0000 00:00:1797064723.734174   41372 call.cc:468] grpc_call_start_batch(call=0x145354a7450, ops=0xe47ffed50, nops=1, tag=0xe47fff050, reserved=0)
+I0000 00:00:1797064723.734177   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe710 OK
+I0000 00:00:1797064723.734184   41372 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0xe47fff068
 [FIXED] key1 not found in cache
-I0000 00:00:1794584504.841364    7452 call.cc:468] grpc_call_start_batch(call=0x1823fafc950, ops=0x68749ff340, nops=1, tag=0x68749ff640, reserved=0)
-I0000 00:00:1794584504.841368   16068 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1823e0e0cf0
-I0000 00:00:1794584504.841377    7452 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0x68749ff658
-I0000 00:00:1794584504.841458   24516 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe350, error=OK, done=true, done_arg=0x1823e025690, storage=0x1823e0256e0)
-I0000 00:00:1794584504.841486   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.841491   24152 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba5c0, tag=0x68749ff640, error=OK, done=true, done_arg=0x1823faff750, storage=0x1823faff7a0)
-I0000 00:00:1794584504.841509   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0, nops=0, tag=0x68719fe350, reserved=0)
-I0000 00:00:1794584504.841522   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe350, error=OK, done=true, done_arg=0, storage=0x1823e0f5a70)
-I0000 00:00:1794584504.841521    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba5c0]: OP_COMPLETE: tag:0x68749ff640 OK
-I0000 00:00:1794584504.841545   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe350 OK
-I0000 00:00:1794584504.841555   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0x68719fe0d0, nops=2, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.841558    7452 call.cc:468] grpc_call_start_batch(call=0x1823fafc950, ops=0x68749ff290, nops=2, tag=0x1823fafff28, reserved=0)
-I0000 00:00:1794584504.841566   16068 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x1823e0cbd58
-I0000 00:00:1794584504.841568    7452 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
-I0000 00:00:1794584504.841576   16068 filter_stack_call.cc:766] ops[1]: RECV_MESSAGE ptr=0x68719fe3d8
-I0000 00:00:1794584504.841578    7452 filter_stack_call.cc:766] ops[1]: SEND_MESSAGE ptr=0x1823e0e0030
-I0000 00:00:1794584504.841648   32836 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba5c0, tag=0x1823fafff28, error=OK, done=true, done_arg=0x1823faff820, storage=0x1823faff870)
-I0000 00:00:1794584504.841676    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba5c0]: OP_COMPLETE: tag:0x1823fafff28 OK
-I0000 00:00:1794584504.841681   47304 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe3b0, error=OK, done=true, done_arg=0x1823e025b90, storage=0x1823e025be0)
-I0000 00:00:1794584504.841710    7452 call.cc:468] grpc_call_start_batch(call=0x1823fafc950, ops=0x68749ff340, nops=1, tag=0x68749ff640, reserved=0)
-I0000 00:00:1794584504.841724    7452 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0x68749ff658
-I0000 00:00:1794584504.841727   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.841749   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0, nops=0, tag=0x68719fe3b0, reserved=0)
-I0000 00:00:1794584504.841763   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe3b0, error=OK, done=true, done_arg=0, storage=0x1823e0f5bc0)
-I0000 00:00:1794584504.841773   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe3b0 OK
-I0000 00:00:1794584504.841783   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0x68719fe200, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.841794   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823e0f5b00)
-I0000 00:00:1794584504.841802   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.841812   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0, nops=0, tag=0x68719fe810, reserved=0)
-I0000 00:00:1794584504.841820   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe810, error=OK, done=true, done_arg=0, storage=0x1823e0f5a70)
-I0000 00:00:1794584504.841831   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe810 OK
-I0000 00:00:1794584504.841839   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0x68719fe530, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.841849   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823e0f5b30)
-I0000 00:00:1794584504.841857   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.841867   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0, nops=0, tag=0x68719feba0, reserved=0)
-I0000 00:00:1794584504.841878   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719feba0, error=OK, done=true, done_arg=0, storage=0x1823e0f5b90)
-I0000 00:00:1794584504.841886   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719feba0 OK
-I0000 00:00:1794584504.841909   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0x68719fe210, nops=1, tag=0x68719fe4e0, reserved=0)
-I0000 00:00:1794584504.841920   16068 filter_stack_call.cc:766] ops[0]: SEND_CLOSE_FROM_CLIENT
-I0000 00:00:1794584504.841974   29236 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe4e0, error=OK, done=true, done_arg=0x1823e026990, storage=0x1823e0269e0)
-I0000 00:00:1794584504.841998   43184 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba5c0, tag=0x68749ff640, error=OK, done=true, done_arg=0x1823faff750, storage=0x1823faff7a0)
-I0000 00:00:1794584504.842000   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe4e0 OK
-I0000 00:00:1794584504.842030   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0, nops=0, tag=0x68719fe4e0, reserved=0)
-I0000 00:00:1794584504.842029    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba5c0]: OP_COMPLETE: tag:0x68749ff640 OK
-I0000 00:00:1794584504.842045   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe4e0, error=OK, done=true, done_arg=0, storage=0x1823e0f5bc0)
-I0000 00:00:1794584504.842055   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe4e0 OK
-I0000 00:00:1794584504.842065   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0x68719fe340, nops=0, tag=0x68719fe890, reserved=0)
-I0000 00:00:1794584504.842075   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe890, error=OK, done=true, done_arg=0, storage=0x1823e0f5ad0)
-I0000 00:00:1794584504.842084   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe890 OK
-I0000 00:00:1794584504.842094   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0, nops=0, tag=0x68719fe890, reserved=0)
-I0000 00:00:1794584504.842101   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe890, error=OK, done=true, done_arg=0, storage=0x1823e0f5b60)
-I0000 00:00:1794584504.842112   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe890 OK
-I0000 00:00:1794584504.842121   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0x68719fdee0, nops=1, tag=0x68719fe1f0, reserved=0)
-I0000 00:00:1794584504.842129   16068 filter_stack_call.cc:766] ops[0]: RECV_STATUS_ON_CLIENT metadata=0x1823e0cbda8 status=0x68719fe230 details=0x68719fe238
-I0000 00:00:1794584504.992951    7452 call.cc:468] grpc_call_start_batch(call=0x1823fafc950, ops=0x68749ff6e0, nops=1, tag=0x68749ffa10, reserved=0)
-I0000 00:00:1794584504.993072    7452 filter_stack_call.cc:766] ops[0]: SEND_STATUS_FROM_SERVER status=0 details=(null)
+I0000 00:00:1797064723.734206   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0xe44ffde80, nops=1, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.734218   25204 filter_stack_call.cc:766] ops[0]: SEND_MESSAGE ptr=0x1453546f410
+I0000 00:00:1797064723.734304   32552 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe210, error=OK, done=true, done_arg=0x14533a2e3e0, storage=0x14533a2e430)
+I0000 00:00:1797064723.734325   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.734330   41156 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0xe47fff050, error=OK, done=true, done_arg=0x145354aa250, storage=0x145354aa2a0)
+I0000 00:00:1797064723.734352   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0, nops=0, tag=0xe44ffe210, reserved=0)
+I0000 00:00:1797064723.734365   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe210, error=OK, done=true, done_arg=0, storage=0x14533afb110)
+I0000 00:00:1797064723.734368   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0xe47fff050 OK
+I0000 00:00:1797064723.734381   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe210 OK
+I0000 00:00:1797064723.734409   41372 call.cc:468] grpc_call_start_batch(call=0x145354a7450, ops=0xe47ffeca0, nops=2, tag=0x145354aac98, reserved=0)
+I0000 00:00:1797064723.734411   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0xe44ffdf90, nops=2, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.734423   41372 filter_stack_call.cc:766] ops[0]: SEND_INITIAL_METADATA(nil)
+I0000 00:00:1797064723.734425   25204 filter_stack_call.cc:766] ops[0]: RECV_INITIAL_METADATA ptr=0x14533ae49e8
+I0000 00:00:1797064723.734432   41372 filter_stack_call.cc:766] ops[1]: SEND_MESSAGE ptr=0x1453546f520
+I0000 00:00:1797064723.734434   25204 filter_stack_call.cc:766] ops[1]: RECV_MESSAGE ptr=0xe44ffe298
+I0000 00:00:1797064723.734511   37812 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0x145354aac98, error=OK, done=true, done_arg=0x145354aa320, storage=0x145354aa370)
+I0000 00:00:1797064723.734541   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0x145354aac98 OK
+I0000 00:00:1797064723.734560   29344 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe270, error=OK, done=true, done_arg=0x14533a2e4e0, storage=0x14533a2e530)
+I0000 00:00:1797064723.734575   41372 call.cc:468] grpc_call_start_batch(call=0x145354a7450, ops=0xe47ffed50, nops=1, tag=0xe47fff050, reserved=0)
+I0000 00:00:1797064723.734585   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.734591   41372 filter_stack_call.cc:766] ops[0]: RECV_MESSAGE ptr=0xe47fff068
+I0000 00:00:1797064723.734601   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0, nops=0, tag=0xe44ffe270, reserved=0)
+I0000 00:00:1797064723.734613   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe270, error=OK, done=true, done_arg=0, storage=0x14533afb140)
+I0000 00:00:1797064723.734621   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe270 OK
+I0000 00:00:1797064723.734632   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffe350, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.734641   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533afb080)
+I0000 00:00:1797064723.734648   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.734656   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe6e0, reserved=0)
+I0000 00:00:1797064723.734663   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe6e0, error=OK, done=true, done_arg=0, storage=0x14533afb080)
+I0000 00:00:1797064723.734670   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe6e0 OK
+I0000 00:00:1797064723.734679   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffe680, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.734686   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533afb1a0)
+I0000 00:00:1797064723.734693   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.734701   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffea50, reserved=0)
+I0000 00:00:1797064723.734708   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffea50, error=OK, done=true, done_arg=0, storage=0x14533afb0e0)
+I0000 00:00:1797064723.734716   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffea50 OK
+I0000 00:00:1797064723.734724   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0xe44ffe0d0, nops=1, tag=0xe44ffe3a0, reserved=0)
+I0000 00:00:1797064723.734732   25204 filter_stack_call.cc:766] ops[0]: SEND_CLOSE_FROM_CLIENT
+I0000 00:00:1797064723.734784    9476 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe3a0, error=OK, done=true, done_arg=0x14533a2e5e0, storage=0x14533a2e630)
+I0000 00:00:1797064723.734813   33976 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0xe47fff050, error=OK, done=true, done_arg=0x145354aa250, storage=0x145354aa2a0)
+I0000 00:00:1797064723.734819   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe3a0 OK
+I0000 00:00:1797064723.734845   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0xe47fff050 OK
+I0000 00:00:1797064723.734849   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0, nops=0, tag=0xe44ffe3a0, reserved=0)
+I0000 00:00:1797064723.734866   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe3a0, error=OK, done=true, done_arg=0, storage=0x14533afb0e0)
+I0000 00:00:1797064723.734886   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe3a0 OK
+I0000 00:00:1797064723.734904   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffe490, nops=0, tag=0xe44ffe760, reserved=0)
+I0000 00:00:1797064723.734919   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe760, error=OK, done=true, done_arg=0, storage=0x14533afb140)
+I0000 00:00:1797064723.734934   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe760 OK
+I0000 00:00:1797064723.734948   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe760, reserved=0)
+I0000 00:00:1797064723.734962   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe760, error=OK, done=true, done_arg=0, storage=0x14533afb200)
+I0000 00:00:1797064723.734978   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe760 OK
+I0000 00:00:1797064723.734994   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0xe44ffdeb0, nops=1, tag=0xe44ffe1c0, reserved=0)
+I0000 00:00:1797064723.735008   25204 filter_stack_call.cc:766] ops[0]: RECV_STATUS_ON_CLIENT metadata=0x14533ae4a38 status=0xe44ffe200 details=0xe44ffe208
+I0000 00:00:1797064723.899201   41372 call.cc:468] grpc_call_start_batch(call=0x145354a7450, ops=0xe47fff0f0, nops=1, tag=0xe47fff420, reserved=0)
+I0000 00:00:1797064723.899289   41372 filter_stack_call.cc:766] ops[0]: SEND_STATUS_FROM_SERVER status=0 details=(null)
 key=x-server-commit value=63 6f 6d 6d 69 74 74 65 64 'committed'
-I0000 00:00:1794584504.993281   29776 filter_stack_call.cc:359] set_final_status SVR OK
-I0000 00:00:1794584504.993379   29776 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba5c0, tag=0x1823faff520, error=OK, done=true, done_arg=0x1823faff680, storage=0x1823faff6d0)
-I0000 00:00:1794584504.993396   35444 filter_stack_call.cc:359] set_final_status CLI OK
-I0000 00:00:1794584504.993441   29776 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0ba5c0, tag=0x68749ffa10, error=OK, done=true, done_arg=0x1823faff8f0, storage=0x1823faff940)
-I0000 00:00:1794584504.993444   35444 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe1f0, error=OK, done=true, done_arg=0x1823e026a90, storage=0x1823e026ae0)
-I0000 00:00:1794584504.993561    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba5c0]: OP_COMPLETE: tag:0x68749ffa10 OK
-I0000 00:00:1794584504.993567   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe1f0 OK
-I0000 00:00:1794584504.993632    7452 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0ba5c0)
-I0000 00:00:1794584504.993642   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb08e90, ops=0, nops=0, tag=0x68719fe1f0, reserved=0)
-I0000 00:00:1794584504.993660    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba5c0]: OP_COMPLETE: tag:0x1823faff520 OK
-I0000 00:00:1794584504.993665   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0bb220, tag=0x68719fe1f0, error=OK, done=true, done_arg=0, storage=0x1823fafad50)
-I0000 00:00:1794584504.993685    7452 completion_queue.cc:1328] RETURN_EVENT[0x1823e0ba5c0]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.993689   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0bb220]: OP_COMPLETE: tag:0x68719fe1f0 OK
-I0000 00:00:1794584504.993704    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823faffe70)
-I0000 00:00:1794584504.993707   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0x68719fe2a0, nops=0, tag=0x68719fe830, reserved=0)
-I0000 00:00:1794584504.993720    7452 filter_stack_call.cc:271] grpc_call_unref(c=0x1823fafc950)
-I0000 00:00:1794584504.993722   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe830, error=OK, done=true, done_arg=0, storage=0x1823fafade0)
-I0000 00:00:1794584504.993738    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823fafd948)
-I0000 00:00:1794584504.993739   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe830 OK
-I0000 00:00:1794584504.993757   16068 call.cc:468] grpc_call_start_batch(call=0x1823fb07de0, ops=0, nops=0, tag=0x68719fe830, reserved=0)
-I0000 00:00:1794584504.993768    7452 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823faffc20)
-I0000 00:00:1794584504.993783   16068 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x1823e0b9f90, tag=0x68719fe830, error=OK, done=true, done_arg=0, storage=0x1823fafae70)
-I0000 00:00:1794584504.993821    7452 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0ba5c0)
-I0000 00:00:1794584504.993853   16068 completion_queue.cc:1328] RETURN_EVENT[0x1823e0b9f90]: OP_COMPLETE: tag:0x68719fe830 OK
-I0000 00:00:1794584504.993886   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0b9f90)
-I0000 00:00:1794584504.993932    7452 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0ba5c0)
-I0000 00:00:1794584504.993941   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0b9f90)
-I0000 00:00:1794584504.993963   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.993970    7452 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0a0b50, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 331425900, clock_type: 0 }, reserved=0)
-I0000 00:00:1794584504.993976   16068 filter_stack_call.cc:271] grpc_call_unref(c=0x1823fb07de0)
-I0000 00:00:1794584504.994004   16068 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
-I0000 00:00:1794584504.994052   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0bb220)
-I0000 00:00:1794584504.994077   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0bb220)
-I0000 00:00:1794584504.994097   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994106   16068 filter_stack_call.cc:271] grpc_call_unref(c=0x1823fb08e90)
-I0000 00:00:1794584504.994133   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0cbda8)
-I0000 00:00:1794584504.994145   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x1823e0cbd58)
-I0000 00:00:1794584504.994154   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x68719fee20)
+I0000 00:00:1797064723.899440   41372 filter_stack_call.cc:359] set_final_status SVR OK
+I0000 00:00:1797064723.899470   41372 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0x145354aa020, error=OK, done=true, done_arg=0x145354aa180, storage=0x145354aa1d0)
+I0000 00:00:1797064723.899463   29344 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6a50, tag=0xe47fff420, error=OK, done=true, done_arg=0x145354aa3f0, storage=0x145354aa440)
+I0000 00:00:1797064723.899521   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0xe47fff420 OK
+I0000 00:00:1797064723.899527    9476 filter_stack_call.cc:359] set_final_status CLI OK
+I0000 00:00:1797064723.899557   41372 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad6a50)
+I0000 00:00:1797064723.899572   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: OP_COMPLETE: tag:0x145354aa020 OK
+I0000 00:00:1797064723.899568    9476 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe1c0, error=OK, done=true, done_arg=0x14533a2e8e0, storage=0x14533a2e930)
+I0000 00:00:1797064723.899585   41372 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6a50]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.899598   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x145354aabe0)
+I0000 00:00:1797064723.899602   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe1c0 OK
+I0000 00:00:1797064723.899610   41372 filter_stack_call.cc:271] grpc_call_unref(c=0x145354a7450)
+I0000 00:00:1797064723.899622   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x145354a8448)
+I0000 00:00:1797064723.899628   25204 call.cc:468] grpc_call_start_batch(call=0x145354adc90, ops=0, nops=0, tag=0xe44ffe1c0, reserved=0)
+I0000 00:00:1797064723.899640   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad6e70, tag=0xe44ffe1c0, error=OK, done=true, done_arg=0, storage=0x14533afb170)
+I0000 00:00:1797064723.899642   41372 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x145354aa990)
+I0000 00:00:1797064723.899657   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad6e70]: OP_COMPLETE: tag:0xe44ffe1c0 OK
+I0000 00:00:1797064723.899667   41372 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad6a50)
+I0000 00:00:1797064723.899670   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0xe44ffe3f0, nops=0, tag=0xe44ffe700, reserved=0)
+I0000 00:00:1797064723.899682   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe700, error=OK, done=true, done_arg=0, storage=0x14533afb1d0)
+I0000 00:00:1797064723.899694   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe700 OK
+I0000 00:00:1797064723.899697   41372 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad6a50)
+I0000 00:00:1797064723.899702   25204 call.cc:468] grpc_call_start_batch(call=0x14533aebeb0, ops=0, nops=0, tag=0xe44ffe700, reserved=0)
+I0000 00:00:1797064723.899707   41372 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14533a9d2a0, deadline=gpr_timespec { tv_sec: 15, tv_nsec: 360457900, clock_type: 0 }, reserved=0)
+I0000 00:00:1797064723.899712   25204 completion_queue.cc:834] cq_end_op_for_pluck(cq=0x14533ad7ad0, tag=0xe44ffe700, error=OK, done=true, done_arg=0, storage=0x14533afb140)
+I0000 00:00:1797064723.899721   25204 completion_queue.cc:1328] RETURN_EVENT[0x14533ad7ad0]: OP_COMPLETE: tag:0xe44ffe700 OK
+I0000 00:00:1797064723.899730   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad7ad0)
+I0000 00:00:1797064723.899740   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad7ad0)
+I0000 00:00:1797064723.899747   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.899757   25204 filter_stack_call.cc:271] grpc_call_unref(c=0x14533aebeb0)
+I0000 00:00:1797064723.899766   25204 filter_stack_call.cc:336] CancelWithError CLI CANCELLED:CANCELLED
+I0000 00:00:1797064723.899789   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533ad6e70)
+I0000 00:00:1797064723.899800   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533ad6e70)
+I0000 00:00:1797064723.899807   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.899817   25204 filter_stack_call.cc:271] grpc_call_unref(c=0x145354adc90)
+I0000 00:00:1797064723.899841   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x14533ae4a38)
+I0000 00:00:1797064723.899867   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x14533ae49e8)
+I0000 00:00:1797064723.899885   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0xe44ffecd0)
+I0000 00:00:1797064723.899894   25204 metadata_array.cc:33] grpc_metadata_array_destroy(array=0xe44ffec80)
   [TRACE_CASE_B1_FIXED] server_exited=1 server_saw_cancelled=false
-I0000 00:00:1794584504.994162   16068 metadata_array.cc:33] grpc_metadata_array_destroy(array=0x68719fedd0)
-  [TRACE_CASE_B1_FIXED] steps=1 server_reads=1 writes_done_ok=true finish_code=0 finish_msg="" finish_ms=151
-I0000 00:00:1794584504.994192   16068 channel.cc:94] grpc_channel_destroy(channel=0x1823e03f020)
+  [TRACE_CASE_B1_FIXED] steps=1 server_reads=1 writes_done_ok=true finish_code=0 finish_msg="" finish_ms=164
     step[0] key=key1 write_ok=true read_ok=true value="value1"
   [TRACE_CASE_B1_FIXED BackingObserver] pre_send_init=1 post_recv_init=1 pre_send_msg=1 post_recv_msg=1 pre_send_close=1 post_recv_status=1 pre_send_cancel=0 observed_code=0 observed_msg="" trailer_commit="committed"
-I0000 00:00:1794584504.994222   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994233   16068 channel.cc:94] grpc_channel_destroy(channel=0x1823e03f2e0)
-I0000 00:00:1794584504.994249   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994258   16068 channel.cc:94] grpc_channel_destroy(channel=0x1823e03f4f0)
-I0000 00:00:1794584504.994275   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994284   16068 init.cc:141] grpc_init(void)
-I0000 00:00:1794584504.994292   16068 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=0, polling_type=0)
-I0000 00:00:1794584504.994306   16068 server.cc:2117] grpc_server_shutdown_and_notify(server=0x1823e0a0d30, cq=0x1823e0ef390, tag=0x68719fee10)
-I0000 00:00:1794584504.994320   29236 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994313   41352 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994313   47304 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994460   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0ef390)
-I0000 00:00:1794584504.994490   16068 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0ef390, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 0 }, reserved=0)
-I0000 00:00:1794584504.994501   47304 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994597   24516 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994697   48324 completion_queue.cc:761] cq_end_op_for_next(cq=0x1823e0ef390, tag=0x68719fee10, error=OK, done=true, done_arg=0x1823e0a0d30, storage=0x1823e0ed590)
-I0000 00:00:1794584504.994738   16068 completion_queue.cc:1101] RETURN_EVENT[0x1823e0ef390]: OP_COMPLETE: tag:0x68719fee10 OK
-I0000 00:00:1794584504.994751   48324 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994758   16068 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0ef390, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 0 }, reserved=0)
-I0000 00:00:1794584504.994775   48324 chttp2_transport.cc:1997] ipv4:127.0.0.1:36745 SERVER: Sending goaway last_new_stream_id=5 err=UNKNOWN:Channel Destroyed
-I0000 00:00:1794584504.994798   48324 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.994790   16068 completion_queue.cc:1101] RETURN_EVENT[0x1823e0ef390]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.994838   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0a0b50)
-I0000 00:00:1794584504.994883    7452 completion_queue.cc:1101] RETURN_EVENT[0x1823e0a0b50]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.994882    3204 completion_queue.cc:1101] RETURN_EVENT[0x1823e0a0b50]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.994931   16068 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0a0b50, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.994953   16068 completion_queue.cc:1101] RETURN_EVENT[0x1823e0a0b50]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.994968   16068 completion_queue.cc:992] grpc_completion_queue_next(cq=0x1823e0ef390, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
-I0000 00:00:1794584504.994981   16068 completion_queue.cc:1101] RETURN_EVENT[0x1823e0ef390]: QUEUE_SHUTDOWN
-I0000 00:00:1794584504.994994   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0ef390)
-I0000 00:00:1794584504.995004   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0ef390)
-I0000 00:00:1794584504.995018   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.995031   16068 server.cc:2132] grpc_server_destroy(server=0x1823e0a0d30)
-I0000 00:00:1794584504.995295   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.995365   16068 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x1823e0a0b50)
-I0000 00:00:1794584504.995390   16068 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x1823e0a0b50)
-I0000 00:00:1794584504.995401   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.995418   16068 init.cc:175] grpc_shutdown(void)
-I0000 00:00:1794584504.995431   16068 init.cc:184] grpc_shutdown starts clean-up now
-I0000 00:00:1794584504.997082   16068 init.cc:187] grpc_shutdown done
+I0000 00:00:1797064723.899923   25204 channel.cc:94] grpc_channel_destroy(channel=0x14535471db0)
+I0000 00:00:1797064723.899954   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.899965   25204 channel.cc:94] grpc_channel_destroy(channel=0x14535471620)
+I0000 00:00:1797064723.899979   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.899990   25204 channel.cc:94] grpc_channel_destroy(channel=0x14533ad5f00)
+I0000 00:00:1797064723.899996   40836 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900008   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900015   32552 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900030   40836 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900032   25204 init.cc:141] grpc_init(void)
+I0000 00:00:1797064723.900069   25204 completion_queue.cc:573] grpc_completion_queue_create_internal(completion_type=0, polling_type=0)
+I0000 00:00:1797064723.900087   25204 server.cc:2117] grpc_server_shutdown_and_notify(server=0x14533ab0870, cq=0x14535472c70, tag=0xe44ffecc0)
+I0000 00:00:1797064723.900155   40836 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900206   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14535472c70)
+I0000 00:00:1797064723.900224   25204 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14535472c70, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 0 }, reserved=0)
+I0000 00:00:1797064723.900358   10604 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900447   30364 completion_queue.cc:761] cq_end_op_for_next(cq=0x14535472c70, tag=0xe44ffecc0, error=OK, done=true, done_arg=0x14533ab0870, storage=0x145354b2450)
+I0000 00:00:1797064723.900499   25204 completion_queue.cc:1101] RETURN_EVENT[0x14535472c70]: OP_COMPLETE: tag:0xe44ffecc0 OK
+I0000 00:00:1797064723.900505   30364 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900526   25204 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14535472c70, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 0 }, reserved=0)
+I0000 00:00:1797064723.900537   25204 completion_queue.cc:1101] RETURN_EVENT[0x14535472c70]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.900540   30364 chttp2_transport.cc:1997] ipv4:127.0.0.1:53537 SERVER: Sending goaway last_new_stream_id=5 err=UNKNOWN:Channel Destroyed
+I0000 00:00:1797064723.900546   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533a9d2a0)
+I0000 00:00:1797064723.900564   30364 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900568   41372 completion_queue.cc:1101] RETURN_EVENT[0x14533a9d2a0]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.900570   37952 completion_queue.cc:1101] RETURN_EVENT[0x14533a9d2a0]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.900611   25204 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14533a9d2a0, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.900630   25204 completion_queue.cc:1101] RETURN_EVENT[0x14533a9d2a0]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.900639   25204 completion_queue.cc:992] grpc_completion_queue_next(cq=0x14535472c70, deadline=gpr_timespec { tv_sec: 9223372036854775807, tv_nsec: 0, clock_type: 1 }, reserved=0)
+I0000 00:00:1797064723.900647   25204 completion_queue.cc:1101] RETURN_EVENT[0x14535472c70]: QUEUE_SHUTDOWN
+I0000 00:00:1797064723.900653   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14535472c70)
+I0000 00:00:1797064723.900661   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14535472c70)
+I0000 00:00:1797064723.900667   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900674   25204 server.cc:2132] grpc_server_destroy(server=0x14533ab0870)
+I0000 00:00:1797064723.900891   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.900968   25204 completion_queue.cc:1427] grpc_completion_queue_destroy(cq=0x14533a9d2a0)
+I0000 00:00:1797064723.900989   25204 completion_queue.cc:1421] grpc_completion_queue_shutdown(cq=0x14533a9d2a0)
+I0000 00:00:1797064723.901004   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.901013   25204 init.cc:175] grpc_shutdown(void)
+I0000 00:00:1797064723.901024   25204 init.cc:184] grpc_shutdown starts clean-up now
+I0000 00:00:1797064723.901133   25204 init.cc:187] grpc_shutdown done

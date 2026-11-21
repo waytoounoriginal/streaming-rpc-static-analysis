@@ -1,4 +1,4 @@
-﻿diff --git a/src/c++/library/grpc_client.h b/src/c++/library/grpc_client.h
+diff --git a/src/c++/library/grpc_client.h b/src/c++/library/grpc_client.h
 index 50a3bcd..5b2db17 100644
 --- a/src/c++/library/grpc_client.h
 +++ b/src/c++/library/grpc_client.h
@@ -12,19 +12,25 @@ index 50a3bcd..5b2db17 100644
    std::mutex stream_mutex_;
    std::atomic<bool> stream_cancel_requested_{false};
 diff --git a/src/c++/library/grpc_client.cc b/src/c++/library/grpc_client.cc
-index 6ff4167..d155564 100644
+index 6ff4167..af439bf 100644
 --- a/src/c++/library/grpc_client.cc
 +++ b/src/c++/library/grpc_client.cc
-@@ -1410,6 +1410,8 @@ InferenceServerGrpcClient::StopStream(bool cancel_requests)
+@@ -1410,6 +1410,14 @@ InferenceServerGrpcClient::StopStream(bool cancel_requests)
      }
      // The reader thread drains the stream and completes the RPC (Finish).
      stream_worker_.join();
 +    grpc_stream_.reset();
 +    enable_stream_stats_ = false;
++    {
++      std::lock_guard<std::mutex> lock(stream_mutex_);
++      while (!ongoing_stream_request_timers_.empty()) {
++        ongoing_stream_request_timers_.pop();
++      }
++    }
      stream_cancel_requested_.store(false, std::memory_order_release);
      if (verbose_) {
        std::cout << "Stopped stream..." << std::endl;
-@@ -1424,6 +1426,10 @@ InferenceServerGrpcClient::AsyncStreamInfer(
+@@ -1424,6 +1432,10 @@ InferenceServerGrpcClient::AsyncStreamInfer(
      const InferOptions& options, const std::vector<InferInput*>& inputs,
      const std::vector<const InferRequestedOutput*>& outputs)
  {

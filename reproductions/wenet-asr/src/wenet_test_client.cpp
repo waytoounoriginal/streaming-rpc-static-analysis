@@ -468,6 +468,25 @@ bool RunTest3B(const std::string& server_exe, bool expect_patched) {
       "3B-3: Msg1=audio_data(1600), Msg2=decode_config(nbest=2), Msg3=audio_data(1600)",
       true, 1);
 
+  // 3B-4: Valid decode_config(nbest=0) + 2 audio chunks
+  std::cout << "\n  -- 3B-4: Msg1=decode_config(nbest=0), Msg2..3=audio_data(800) --"
+            << std::endl;
+  std::vector<wenet::Response> r_3b4;
+  grpc::Status s_3b4 = RunProbeRpc(srv.port(), 0, 2, &r_3b4);
+  int final_nbest_3b4 = -1;
+  bool saw_final_3b4 = false;
+  for (const auto& r : r_3b4) {
+    std::cout << "    " << FormatResponse(r) << std::endl;
+    if (r.type() == wenet::Response::final_result) {
+      saw_final_3b4 = true;
+      final_nbest_3b4 = r.nbest_size();
+    }
+  }
+  std::cout << "    Finish(): ok=" << (s_3b4.ok() ? "true" : "false")
+            << " code=" << s_3b4.error_code()
+            << " total_responses=" << r_3b4.size()
+            << " final_nbest_size=" << final_nbest_3b4 << std::endl;
+
   // Verify server still alive and serves a valid request afterward
   std::vector<wenet::Response> r_after;
   grpc::Status s_after = RunProbeRpc(srv.port(), 1, 1, &r_after);
@@ -490,7 +509,11 @@ bool RunTest3B(const std::string& server_exe, bool expect_patched) {
     std::cout << "  [EMPIRICAL VERDICT 3B-1 unpatched] final_result seen="
               << (saw_final_3b1 ? "true" : "false")
               << " nbest_size=" << nbest_3b1 << std::endl;
-    return saw_final_3b1 && s_after.ok() && ec == 0;
+    std::cout << "  [EMPIRICAL VERDICT 3B-4 unpatched] final_result seen="
+              << (saw_final_3b4 ? "true" : "false")
+              << " nbest_size=" << final_nbest_3b4 << std::endl;
+    return saw_final_3b1 && saw_final_3b4 && final_nbest_3b4 == 3 &&
+           s_3b4.ok() && s_after.ok() && ec == 0;
   } else {
     auto has_failed_status = [](const std::vector<wenet::Response>& vec) {
       for (const auto& r : vec) {
@@ -498,8 +521,12 @@ bool RunTest3B(const std::string& server_exe, bool expect_patched) {
       }
       return false;
     };
+    std::cout << "  [EMPIRICAL VERDICT 3B-4 patched] final_result seen="
+              << (saw_final_3b4 ? "true" : "false")
+              << " nbest_size=" << final_nbest_3b4 << std::endl;
     return has_failed_status(r_3b1) && has_failed_status(r_3b2) &&
-           has_failed_status(r_3b3) && s_after.ok() && ec == 0;
+           has_failed_status(r_3b3) && saw_final_3b4 && final_nbest_3b4 == 1 &&
+           s_3b4.ok() && s_after.ok() && ec == 0;
   }
 }
 

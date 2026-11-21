@@ -1,6 +1,6 @@
 # Test Plan: Runtime Verification of `grpc/grpc` `CachingInterceptor` (`CD-01`)
 
-> **Provenance & Naming Note:** Evaluates Category D candidate bug **`CD-01`** (see [`reproductions/README.md`](../README.md) and [`docs/04_Candidate_Bugs_and_Disclosure_Drafts.md`](../../docs/04_Candidate_Bugs_and_Disclosure_Drafts.md)). Harness IDs `T0a`–`T7` and `Case A/B/C` below are local test identifiers in `TEST_OUTPUT.txt`, not provenance Categories A–D.
+> **Provenance & Naming Note:** Evaluates Category D candidate bug **`CD-01`** (see [`reproductions/README.md`](../README.md) and [`docs/04_Candidate_Bugs_and_Disclosure_Drafts.md`](../../docs/04_Candidate_Bugs_and_Disclosure_Drafts.md)). Harness IDs `T0a`–`T9c` and `Case A/B/C` below are local test identifiers in `TEST_OUTPUT.txt`, not provenance Categories A–D.
 
 ## 1. Objective & Scope
 
@@ -32,10 +32,14 @@ Before writing runtime tests, direct inspection of the upstream worktree (`30d65
 | **T4** | Case A3: Post-`WritesDone` `INTERNAL("commit failed")` after clean reads | Sync `ClientReaderWriter` | Upstream vs Fixed | Buggy: all `Write`/`Read` succeed, `PRE_RECV_STATUS` returns `Status::OK`.<br>Fixed: `stream_->Finish()` catches and returns `INTERNAL("commit failed")`. |
 | **T5** | Case B1: Delayed server `Finish(OK)` + trailing metadata on `WritesDone` | Sync `ClientReaderWriter` | Upstream vs Fixed | Buggy: outer `Finish()` returns before server finishes; `~CachingInterceptor` destroys `stream_`/`context_` and cancels server call (`IsCancelled() == true`), losing trailers.<br>Fixed: waits for server, `IsCancelled() == false`, trailing metadata delivered. |
 | **T6** | Case B2: Downstream interceptor hook audit (`POST_RECV_STATUS`) | Sync `ClientReaderWriter` | Upstream vs Fixed (+ observer interceptor) | Buggy: downstream observer never sees `POST_RECV_STATUS` on backing `stream_`.<br>Fixed: downstream observer sees `POST_RECV_STATUS` with actual status. |
-| **T7** | Case B3: Real `libgrpc++` diagnostic logs (`GRPC_VERBOSITY=DEBUG`, `GRPC_TRACE=api,call_error`) | Sync `ClientReaderWriter` | Upstream `CachingInterceptor` | Capture verbatim gRPC C-core/C++ runtime traces during unfinalized `stream_` destruction. |
+| **T7** | Case B3: Real `libgrpc++` diagnostic logs (`GRPC_VERBOSITY=DEBUG`, `GRPC_TRACE=api,call_error`) | Sync `ClientReaderWriter` | Upstream `CachingInterceptor` vs Fixed | Capture verbatim gRPC C-core/C++ runtime traces during unfinalized `stream_` destruction (`RST_STREAM(8)`) vs clean `SVR OK`/`CLI OK` finalization. |
+| **T8a–c** | Defect 2 & Callback lifecycle: `ClientBidiReactor` cancelled after read (`T8a`) or immediately (`T8b`) before `StartWritesDone()`, plus delayed-server happy path (`T8c`) | Callback `ClientBidiReactor` | Fixed (+ observer interceptor) | `T8a`/`T8b`: `PRE_SEND_CANCEL` cancels backing `context_`, finalizes `stream_`, and flushes deferred `PRE_RECV_STATUS` so `OnDone(CANCELLED)` fires within timeout without hanging (`post_recv_status=1`).<br>`T8c`: `OnDone(OK)` delivers `x-server-commit: committed` without cancelling server. |
+| **T9a–c** | Defect 3: Sync `ClientReaderWriter::Finish()` without `WritesDone()` (`T9a` `OK`, `T9b` `INTERNAL`, `T9c` no-`Read` `OK`) | Sync `ClientReaderWriter` | Fixed (+ observer interceptor) | `Hijack()` re-entry without `PRE_RECV_INITIAL_METADATA` identifies sync API so `PRE_RECV_STATUS` does not defer; backing `WritesDone()` + `Finish()` complete within timeout (`pre_send_close=1`, `post_recv_status=1`). |
+
+Programmatic `Check(...)` assertions verify every scenario above (`T0a`–`T9c` and `--trace-only`), printing `assertions_failed=0` and exiting non-zero on any regression or timeout.
 
 ## 4. Build & Reproducibility
 
 - **Compiler & Libraries:** MSYS2 UCRT64 `g++ 15.2.0` (`-std=c++17`), `libprotoc 31.1`, `grpc_cpp_plugin.exe`, `libgrpc++ 1.72.0`.
-- **Direct Upstream Header Inclusion:** Compile directly against unmodified `examples/cpp/interceptors/caching_interceptor.h` from the upstream `grpc` worktree (`repro/caching-interceptor`) using `-I`.
-- **Execution Script:** `build_and_run.ps1` generates protobuf/gRPC sources into `build/`, builds the reproducer executable, runs the full test suite (normal + traced), and writes verbatim output to `TEST_OUTPUT.txt`.
+- **Direct Upstream Header Inclusion:** Compile directly against unmodified `examples/cpp/interceptors/caching_interceptor.h` from the pinned `grpc/grpc` checkout (`30d65f9e86`) using `-I`.
+- **Execution Script:** `build_and_run.ps1` fetches pinned `30d65f9e86` if absent, generates protobuf/gRPC sources into `build/`, builds the reproducer executable, runs the full test suite (normal + traced, bypassing ambient `HTTP_PROXY` on `127.0.0.1` via `GRPC_ARG_ENABLE_HTTP_PROXY=0`), and writes verbatim output to `TEST_OUTPUT.txt`.

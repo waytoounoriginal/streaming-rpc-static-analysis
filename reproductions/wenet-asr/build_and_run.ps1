@@ -56,7 +56,7 @@ if ($LASTEXITCODE -ne 0) {
 
 $PatchedServerCc = Join-Path $PatchedDir "grpc_server.cc"
 $PatchFile = Join-Path $ReproDir "wenet_server_fix.patch"
-$PatchRaw = (Get-Content -Raw $PatchFile) -replace 'a/runtime/core/grpc/grpc_server\.cc', 'a/grpc_server.cc' -replace 'b/runtime/core/grpc/grpc_server\.cc', 'b/grpc_server.cc'
+$PatchRaw = [System.IO.File]::ReadAllText($PatchFile, [System.Text.UTF8Encoding]::new($false)) -replace 'a/runtime/core/grpc/grpc_server\.cc', 'a/grpc_server.cc' -replace 'b/runtime/core/grpc/grpc_server\.cc', 'b/grpc_server.cc'
 $StageDir = Join-Path $env:TEMP ("wenet_patch_stage_" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 try {
@@ -64,11 +64,19 @@ try {
     $TmpPatch = Join-Path $StageDir "local_server_fix.patch"
     Copy-Item $UnpatchedServerCc $StageServerCc -Force
     [System.IO.File]::WriteAllText($TmpPatch, $PatchRaw, [System.Text.UTF8Encoding]::new($false))
+    & git -C $StageDir apply --check --ignore-whitespace --unsafe-paths $TmpPatch
+    if ($LASTEXITCODE -ne 0) { throw "git apply --check failed for $PatchFile" }
     & git -C $StageDir apply --ignore-whitespace --unsafe-paths $TmpPatch
     if ($LASTEXITCODE -ne 0) { throw "git apply failed for $PatchFile" }
-    $PatchedText = [System.IO.File]::ReadAllText($StageServerCc)
+    $PatchedText = [System.IO.File]::ReadAllText($StageServerCc, [System.Text.UTF8Encoding]::new($false))
     if ($PatchedText -notmatch 'has_decode_config\(') {
         throw "Patched grpc_server.cc is missing expected has_decode_config() guard after applying $PatchFile"
+    }
+    if ($PatchedText -notmatch 'nbest_\s*<=\s*0') {
+        throw "Patched grpc_server.cc is missing expected nbest_ <= 0 clamping after applying $PatchFile"
+    }
+    if ($PatchedText -notmatch 'OnSpeechEnd\(\)\s*\{[^}]*feature_pipeline_\s*==\s*nullptr') {
+        throw "Patched grpc_server.cc is missing expected OnSpeechEnd() null guard after applying $PatchFile"
     }
     Copy-Item $StageServerCc $PatchedServerCc -Force
 } finally {
@@ -133,8 +141,26 @@ $Log.Add(">>> PART 1: UNPATCHED UPSTREAM BASELINE ($UpstreamBaseCommit) <<<")
 $Log.Add("")
 
 $ErrorActionPreference = "Continue"
-$unpatchedOut = & "$BuildDir\wenet_test_client.exe" --server-exe "$BuildDir\wenet_server_unpatched.exe" --mode unpatched 2>&1 | ForEach-Object { $_.ToString() }
-$unpatchedCode = $LASTEXITCODE
+$savedProxyEnv = @{
+    http_proxy = $env:http_proxy
+    https_proxy = $env:https_proxy
+    grpc_proxy = $env:grpc_proxy
+    no_proxy = $env:no_proxy
+}
+try {
+    Remove-Item Env:http_proxy, Env:https_proxy, Env:grpc_proxy -ErrorAction SilentlyContinue
+    $env:no_proxy = "127.0.0.1,localhost"
+    $unpatchedOut = & "$BuildDir\wenet_test_client.exe" --server-exe "$BuildDir\wenet_server_unpatched.exe" --mode unpatched 2>&1 | ForEach-Object { $_.ToString() }
+    $unpatchedCode = $LASTEXITCODE
+} finally {
+    foreach ($kv in $savedProxyEnv.GetEnumerator()) {
+        if ($null -eq $kv.Value) {
+            Remove-Item "Env:$($kv.Key)" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item "Env:$($kv.Key)" $kv.Value
+        }
+    }
+}
 $ErrorActionPreference = "Stop"
 foreach ($line in $unpatchedOut) { $Log.Add($line) }
 $Log.Add("UNPATCHED_SUITE_EXIT_CODE=$unpatchedCode")
@@ -144,8 +170,20 @@ $Log.Add(">>> PART 2: PATCHED FIX VERIFICATION ($UpstreamFixLabel, Test 3D) <<<"
 $Log.Add("")
 
 $ErrorActionPreference = "Continue"
-$patchedOut = & "$BuildDir\wenet_test_client.exe" --server-exe "$BuildDir\wenet_server_patched.exe" --mode patched 2>&1 | ForEach-Object { $_.ToString() }
-$patchedCode = $LASTEXITCODE
+try {
+    Remove-Item Env:http_proxy, Env:https_proxy, Env:grpc_proxy -ErrorAction SilentlyContinue
+    $env:no_proxy = "127.0.0.1,localhost"
+    $patchedOut = & "$BuildDir\wenet_test_client.exe" --server-exe "$BuildDir\wenet_server_patched.exe" --mode patched 2>&1 | ForEach-Object { $_.ToString() }
+    $patchedCode = $LASTEXITCODE
+} finally {
+    foreach ($kv in $savedProxyEnv.GetEnumerator()) {
+        if ($null -eq $kv.Value) {
+            Remove-Item "Env:$($kv.Key)" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item "Env:$($kv.Key)" $kv.Value
+        }
+    }
+}
 $ErrorActionPreference = "Stop"
 foreach ($line in $patchedOut) { $Log.Add($line) }
 $Log.Add("PATCHED_SUITE_EXIT_CODE=$patchedCode")

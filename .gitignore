@@ -48,3 +48,4 @@ papers/*.pdf
 datasets/**/.cache/
 datasets/**/build/
 datasets/**/generated/
+poc.zip
