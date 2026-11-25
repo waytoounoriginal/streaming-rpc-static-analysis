@@ -889,6 +889,77 @@ class TestAnalyzerProperties(unittest.TestCase):
         self.assertGreaterEqual(c_err.server_app_err_returns, 1)
         self.assertEqual(c_err.unknown_status_returns, 0)
 
+    def test_one_shot_write_bool_prov_valid_abort(self):
+        """One-shot Write() transition S0->S1 stored in bool preserves pre-call was_enabled=True for !ok abort."""
+        spec = "!Req; WritesDone; end"
+        contract = self._compile_spec(spec)
+        cpp_decl_ok = """
+        struct Req {};
+        struct Resp {};
+        struct Stub { grpc::ClientReaderWriter<Req, Resp>* Call(grpc::ClientContext*); };
+        void RunOneShotDecl(Stub* stub) {
+            grpc::ClientContext ctx;
+            auto* stream = stub->Call(&ctx);
+            Req req;
+            const bool ok = stream->Write(req);
+            if (!ok) {
+                return;
+            }
+            stream->WritesDone();
+            stream->Finish();
+        }
+        """
+        cpp_assign_ok = """
+        struct Req {};
+        struct Resp {};
+        struct Stub { grpc::ClientReaderWriter<Req, Resp>* Call(grpc::ClientContext*); };
+        void RunOneShotAssign(Stub* stub) {
+            grpc::ClientContext ctx;
+            auto* stream = stub->Call(&ctx);
+            Req req;
+            bool ok = false;
+            ok = stream->Write(req);
+            if (!ok) {
+                return;
+            }
+            stream->WritesDone();
+            stream->Finish();
+        }
+        """
+        chk1 = ClangSessionChecker(spec_dict=contract)
+        self.assertTrue(run_checker_on_cpp(chk1, cpp_decl_ok))
+        self.assertEqual(chk1.diagnostics, [])
+
+        chk2 = ClangSessionChecker(spec_dict=contract)
+        self.assertTrue(run_checker_on_cpp(chk2, cpp_assign_ok))
+        self.assertEqual(chk2.diagnostics, [])
+
+    def test_one_shot_write_bool_prov_disabled_pre_call_flagged(self):
+        """When Write() was disabled in pre-call state, bool_prov records was_enabled=False and !ok does not waive Finish()."""
+        spec = "!Req; WritesDone; end"
+        contract = self._compile_spec(spec)
+        cpp_neg = """
+        struct Req {};
+        struct Resp {};
+        struct Stub { grpc::ClientReaderWriter<Req, Resp>* Call(grpc::ClientContext*); };
+        void RunDisabledPreCall(Stub* stub) {
+            grpc::ClientContext ctx;
+            auto* stream = stub->Call(&ctx);
+            Req req;
+            stream->Write(req); // S0 -> S1 (Write is no longer enabled in S1)
+            const bool ok = stream->Write(req);
+            if (!ok) {
+                return; // was_enabled=False -> must still flag missing Finish()!
+            }
+            stream->WritesDone();
+            stream->Finish();
+        }
+        """
+        checker = ClangSessionChecker(spec_dict=contract)
+        self.assertFalse(run_checker_on_cpp(checker, cpp_neg))
+        self.assertTrue(any("Illegal Write()" in msg for _, msg in checker.diagnostics))
+        self.assertTrue(any("Stream lifecycle leak" in msg for _, msg in checker.diagnostics))
+
 
 if __name__ == "__main__":
     unittest.main()

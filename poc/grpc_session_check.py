@@ -33,7 +33,7 @@ class AbstractState:
     """One correlated reachable abstract configuration at an AST program point."""
     stream_states: Dict[str, str] = field(default_factory=dict)
     payload_states: Dict[str, Dict[str, int]] = field(default_factory=dict)
-    bool_prov: Dict[str, Tuple[str, str, str]] = field(default_factory=dict)
+    bool_prov: Dict[str, Tuple[str, str, str, bool]] = field(default_factory=dict)
     cancel_requested_streams: Set[str] = field(default_factory=set)
     ptr_null_streams: Set[str] = field(default_factory=set)
     eos_observed_streams: Set[str] = field(default_factory=set)
@@ -897,8 +897,8 @@ class ClangSessionChecker:
 
         var_name = find_decl_ref_name(neg_target)
         if var_name and var_name in state.bool_prov:
-            svar, op, _ = state.bool_prov[var_name]
-            if not self._is_op_enabled_in_state(state, svar, op):
+            svar, op, _, was_enabled = state.bool_prov[var_name]
+            if not was_enabled:
                 return (None, False, False)
             if op in ("Write", "WriteLast", "WritesDone"):
                 return (op, True, True)
@@ -1116,7 +1116,8 @@ class ClangSessionChecker:
                 if vname and io_hit is not None:
                     site_id = str(ch.get("id") or f"decl:{line}:{vname}")
                     svar = io_hit[0] or next(iter(state.stream_states.keys()), "stream")
-                    state.bool_prov[vname] = (svar, io_hit[1], site_id)
+                    was_enabled = self._is_op_enabled_in_state(state, svar, io_hit[1])
+                    state.bool_prov[vname] = (svar, io_hit[1], site_id, was_enabled)
                 elif vname and ch.get("inner"):
                     state.bool_prov.pop(vname, None)
         self._scan_expr_calls(
@@ -1524,7 +1525,8 @@ class ClangSessionChecker:
                     if io_hit is not None:
                         site_id = str(node.get("id") or f"assign:{node_line}:{lhs_var}")
                         svar = io_hit[0] or next(iter(state.stream_states.keys()), "stream")
-                        state.bool_prov[lhs_var] = (svar, io_hit[1], site_id)
+                        was_enabled = self._is_op_enabled_in_state(state, svar, io_hit[1])
+                        state.bool_prov[lhs_var] = (svar, io_hit[1], site_id, was_enabled)
                     else:
                         state.bool_prov.pop(lhs_var, None)
                     if _has_nullptr_literal(ch[1]):
