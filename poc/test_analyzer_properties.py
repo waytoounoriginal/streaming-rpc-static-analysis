@@ -960,6 +960,129 @@ class TestAnalyzerProperties(unittest.TestCase):
         self.assertTrue(any("Illegal Write()" in msg for _, msg in checker.diagnostics))
         self.assertTrue(any("Stream lifecycle leak" in msg for _, msg in checker.diagnostics))
 
+    def test_symmetric_positive_io_abort_else_branch(self):
+        """Eager splitting binds ok==F on else-branch to __ABORT__, waiving Finish() symmetrically."""
+        spec = "!Req; WritesDone; end"
+        contract = self._compile_spec(spec)
+        cpp_sym = """
+        struct Req {};
+        struct Resp {};
+        struct Stub { grpc::ClientReaderWriter<Req, Resp>* Call(grpc::ClientContext*); };
+        int RunSymAbort(Stub* stub) {
+            grpc::ClientContext ctx;
+            auto* stream = stub->Call(&ctx);
+            Req req;
+            bool ok = stream->Write(req);
+            if (ok) {
+                stream->WritesDone();
+                stream->Finish();
+                return 0;
+            } else {
+                return 1;
+            }
+        }
+        """
+        checker = ClangSessionChecker(spec_dict=contract)
+        self.assertTrue(run_checker_on_cpp(checker, cpp_sym))
+        self.assertEqual(checker.diagnostics, [])
+
+    def test_nested_throw_expr_terminates_without_fallthrough(self):
+        """ExprWithCleanups-wrapped CXXThrowExpr inside nested CompoundStmt terminates without fallthrough."""
+        checker = ClangSessionChecker.from_default_level1("CLIENT_STREAMING", "Upload", role="client")
+        cpp_throw = """
+        struct Req {};
+        struct Err { ~Err() {} };
+        struct Stub { grpc::ClientWriter<Req>* Upload(grpc::ClientContext*); };
+        void RunNestedThrow(Stub* stub, bool bad) {
+            grpc::ClientContext ctx;
+            auto* stream = stub->Upload(&ctx);
+            Req req;
+            if (bad) {
+                stream->Finish();
+                {
+                    throw Err{};
+                }
+            }
+            stream->WritesDone();
+            stream->Finish();
+        }
+        """
+        self.assertTrue(run_checker_on_cpp(checker, cpp_throw))
+        self.assertEqual(checker.diagnostics, [])
+
+    def test_null_initialized_stream_write_flagged(self):
+        """Stream initialized to nullptr enters __NULL__ and flags illegal Write() on unstarted path."""
+        checker = ClangSessionChecker.from_default_level1("CLIENT_STREAMING", "Upload", role="client")
+        cpp_null = """
+        struct Req {};
+        struct Stub { grpc::ClientWriter<Req>* Upload(grpc::ClientContext*); };
+        void RunNullWrite(Stub* stub, bool ready) {
+            grpc::ClientContext ctx;
+            grpc::ClientWriter<Req>* stream = nullptr;
+            if (ready) {
+                stream = stub->Upload(&ctx);
+                stream->Finish();
+                return;
+            }
+            Req req;
+            stream->Write(req);
+        }
+        """
+        self.assertFalse(run_checker_on_cpp(checker, cpp_null))
+        self.assertTrue(any("Illegal Write() in state '__NULL__'" in msg for _, msg in checker.diagnostics))
+
+    def test_short_circuit_and_else_if_predicate_correlation(self):
+        """Short-circuiting `if (!stop.IsStopRequested() && stream->Read(...))` correlates with `else if (stop.IsStopRequested())`."""
+        checker = ClangSessionChecker.from_default_level1("SERVER_STREAMING", "Stream", role="client")
+        cpp_correlated = """
+        struct Resp {};
+        struct StopToken { bool IsStopRequested() const { return false; } };
+        struct Stub { grpc::ClientReader<Resp>* Stream(grpc::ClientContext*); };
+        void RunCorrelated(Stub* stub, StopToken stop) {
+            grpc::ClientContext ctx;
+            auto* stream = stub->Stream(&ctx);
+            Resp resp;
+            if (!stop.IsStopRequested() && stream->Read(&resp)) {
+                stream->TryCancel();
+                stream->Finish();
+                return;
+            } else if (stop.IsStopRequested()) {
+                ctx.TryCancel();
+            }
+            stream->Finish();
+        }
+        """
+        cpp_unhandled_short_circuit = """
+        struct Resp {};
+        struct StopToken { bool IsStopRequested() const { return false; } };
+        struct Stub { grpc::ClientReader<Resp>* Stream(grpc::ClientContext*); };
+        void RunUnhandled(Stub* stub, StopToken stop) {
+            grpc::ClientContext ctx;
+            auto* stream = stub->Stream(&ctx);
+            Resp resp;
+            if (!stop.IsStopRequested() && stream->Read(&resp)) {
+                stream->TryCancel();
+                stream->Finish();
+                return;
+            }
+            stream->Finish();
+        }
+        """
+        self.assertTrue(run_checker_on_cpp(checker, cpp_correlated))
+        self.assertEqual(checker.errors_count if hasattr(checker, "errors_count") else sum(1 for sev, _ in checker.diagnostics if sev == "error"), 0)
+        # Note: in default_level1 SERVER_STREAMING Finish() after Read(eos) or TryCancel raises 0 errors;
+        # verify strict S0-Finish rejection using explicit spec where Read(eos) or TryCancel is required before Finish():
+        spec_strict = "?Resp; end"
+        strict_contract = compile_protocol_fsm(
+            parse_session_type(spec_strict), "demo", "Svc", "Stream", "SERVER_STREAMING", "demo.Empty", "demo.Resp", role="client"
+        )
+        c_ok = ClangSessionChecker(spec_dict=strict_contract)
+        self.assertTrue(run_checker_on_cpp(c_ok, cpp_correlated))
+        self.assertEqual(c_ok.diagnostics, [])
+        c_bad = ClangSessionChecker(spec_dict=strict_contract)
+        self.assertFalse(run_checker_on_cpp(c_bad, cpp_unhandled_short_circuit))
+        self.assertTrue(any("Illegal Finish() in state 'S0'" in msg for _, msg in c_bad.diagnostics))
+
 
 if __name__ == "__main__":
     unittest.main()
