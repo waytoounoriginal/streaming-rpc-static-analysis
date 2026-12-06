@@ -1,0 +1,103 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{microtype}
+\usepackage{placeins}
+\usepackage{tikz}
+\usetikzlibrary{automata, positioning, arrows.meta}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\emergencystretch=1.5em
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\dblfloatpagefraction}{0.72}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{black!30},
+  backgroundcolor=\color{gray!4},
+  keywordstyle=\color{blue!60!black}\bfseries,
+  commentstyle=\color{teal!65!black}\itshape,
+  stringstyle=\color{red!55!black},
+  keepspaces=true,
+  aboveskip=4pt,
+  belowskip=4pt,
+  showstringspaces=false
+}
+
+\setlist{topsep=2pt, itemsep=1.5pt, parsep=0pt, leftmargin=1.3em}
+
+% Clean, readable IEEE-style pseudocode algorithm box (full-width or single-column)
+\newcounter{algcounter}
+\newenvironment{ieeealg}[2]{%
+  \begin{figure*}[tbp]%
+  \centering%
+  \begin{minipage}{0.98\textwidth}%
+  \refstepcounter{algcounter}\label{#2}%
+  \hrule height 0.9pt\vspace{3pt}%
+  {\small\textbf{Algorithm~\thealgcounter:} #1}\par\vspace{3pt}%
+  \hrule height 0.4pt\vspace{4pt}%
+  \footnotesize%
+  \renewcommand{\arraystretch}{1.14}%
+}{%
+  \vspace{3pt}\hrule height 0.9pt%
+  \end{minipage}%
+  \end{figure*}%
+}
+
+\newcommand{\kw}[1]{\textbf{#1}}
+
+\begin{document}
+
+\title{Types Won't Save You, But Typestates Will:\\Static Protocol Verification for Synchronous C++ gRPC via External DFSM Contracts}
+
+\author{Mihai~Tira%
+\thanks{M.~Tira is with the Faculty of Mathematics and Computer Science, Babe\c{s}-Bolyai University, Cluj-Napoca, Romania.}}
+
+\markboth{IEEE Transactions on Software Engineering (Draft)}%
+{Tira: Static Protocol Verification for Synchronous C++ gRPC via External DFSM Contracts}
+
+\maketitle
+
+\begin{abstract}
+In synchronous C++ gRPC, every streaming operation---sending, receiving, half-closing, and finishing a call---lives on the same C++ class throughout the lifetime of a session. Because the compiler checks only static message types, it readily accepts handlers that send message variants out of order, write after a stream is closed, or exit early on an error or exception without properly finalizing the stream. In practice, these mistakes surface only at runtime as abrupt stream cancellations, bypassed interceptor hooks, or server crashes. Most existing behavioral-type checkers prevent such errors by asking developers to rewrite code around custom wrappers, domain-specific languages, or inline source annotations, which makes them difficult to adopt in large, existing C++ systems.
+
+We present an external static verification pipeline for unmodified synchronous C++17 gRPC code. Developers can attach optional binary session-type contracts directly to Protocol Buffers service definitions, or fall back to built-in default stream lifecycles when no custom protocol is given. A standalone compiler turns each contract into deterministic finite-state machines for both client and server roles, automatically adding states for uninitialized handles, transport failures, cancellation cleanup, and finalization. A Clang syntax-tree checker then analyzes C++ handlers over a compact three-component abstract state tracking stream states, message payload fields, and scalar boolean or status outcomes, without requiring any changes to the C++ source.
+
+We evaluate the approach on $10$ controlled handlers, $16$ unmodified upstream handlers drawn from five open-source C++ repositories (\texttt{grpc/grpc}, Apache Arrow, BuildBox, NVIDIA Triton, and WeNet), and $53$ automated unit and regression tests. With zero C++ edits and zero inline annotations, the checker classifies all $10/10$ controlled handlers accurately ($6.34$\,ms median analysis time; $5.22\%$ paired end-to-end build overhead over plain Clang syntax checking). On unmodified open-source code without project-specific tuning, it verifies $3/7$ confirmed safe controls ($\mathrm{Specificity}=0.429$), flags all $9/9$ locally reproduced teardown and ordering anomalies (plus an unstarted null-stream crash in Triton), and shows that the remaining false positives stem from background worker threads, helper wrappers, and class-member completion flags.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Session types, typestate analysis, static verification, gRPC C++, Protocol Buffers, Clang AST.
+\textbf{ACM CCS (2012):} Software and its engineering $\to$ Formal software verification; Automated static analysis; Theory of computation $\to$ Type theory.
+\textbf{AMS MSC (2020):} 68N30, 68Q60, 68Q45.
+\end{IEEEkeywords}
+
+\input{paper_sections/sec1_introduction}
+
+\FloatBarrier
+\input{paper_sections/sec2_methodology}
+
+\FloatBarrier
+\input{paper_sections/sec3_evaluation}
+
+\FloatBarrier
+\input{paper_sections/sec4_discussion_conclusions}
+
+\FloatBarrier
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
