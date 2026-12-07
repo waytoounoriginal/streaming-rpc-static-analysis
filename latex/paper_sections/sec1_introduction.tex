@@ -1,0 +1,72 @@
+\section{Introduction}
+\label{sec:introduction}
+
+\IEEEPARstart{M}{odern} distributed C++ backends---including columnar data engines (Apache Arrow Flight), remote build caches (BuildBox), GPU inference servers (NVIDIA Triton), and streaming speech recognition systems (WeNet)---rely heavily on synchronous gRPC streaming over HTTP/2. In Protocol Buffers and gRPC, a streaming service declaration specifies only the static request and response types. The generated C++ stream class exposes every lifecycle operation---writing, reading, closing the write side, and finalizing the call---on the same object type across all phases of an RPC.
+
+Because the C++ type system checks data shapes rather than temporal call order, four classes of protocol mistakes routinely compile without warning:
+\begin{enumerate}
+    \item \textbf{Unfinalized Early Exits:} Returning early or unwinding an uncaught exception before finalizing a client stream leaves cleanup to the context destructor. This aborts the underlying transport stream, skips post-call interceptor hooks, and hides server status codes.
+    \item \textbf{Invalid Call Ordering:} Writing after closing the outgoing half of a stream, writing after the server has already ended its response stream, or invoking operations on an uninitialized or already-finished handle.
+    \item \textbf{Payload Variant Inversions:} Streaming protocols often multiplex phases inside a single Protobuf message using tagged unions (\texttt{oneof}) or optional fields---for instance, requiring an initial configuration frame before audio chunks. Sending frames out of order compiles cleanly and fails only at runtime, sometimes crashing the server.
+    \item \textbf{Asymmetric Closure Semantics:} When a client read returns \texttt{false}, the stream has ended yet still requires explicit finalization. On the server side, a failed read can mean either a normal client half-close or an abrupt cancellation, which only a cancellation check can distinguish.
+\end{enumerate}
+
+These bugs frequently hide on rarely tested error paths, cancellation races, or non-standard client call sequences. Catching them early requires static checking that understands both stream lifecycle order and message-variant progression while leaving existing C++ source code untouched.
+
+\subsection{Related Work and Open Gaps}
+\label{sec:related-work}
+
+Protocol verification sits at the intersection of behavioral type theory, typestate analysis, and static API misuse detection. Binary session types~\cite{honda-v-k-1998} formalize two-party interactions using send, receive, internal choice, external branching, and recursion. Yoshida and Vasconcelos~\cite{yoshida-vasconcelos-2007} established endpoint duality ($\overline{S}$), Honda et al.~\cite{honda-yoshida-carbone-2008} generalized the theory to multiparty session types (MPST), and Scribble~\cite{honda-et-al-2011} bridged theory to practice by compiling protocols into deterministic finite-state machines (DFSMs). Gay and Hole~\cite{gay-hole-2005} studied coinductive subtyping for safe normal evolution, whereas practical RPC streams must also model transport aborts, cancellations, and error returns. For message data rules, Ueno and Das~\cite{ueno-das-2026} infer arithmetic refinements, while our work focuses on syntactic Protobuf union and presence-field updates.
+
+In imperative languages, Strom and Yemini~\cite{strom-yemini-1986} tracked typestate along control-flow graphs, Nielson and Nielson~\cite{nielson-nielson-1999} introduced sequential effect systems, and Orchard and Yoshida~\cite{orchard-yoshida-2016} connected session types with effects. Empirically, Pradel et al.~\cite{pradel-et-al-2012} showed that false-positive triage is decisive for practical API protocol checkers ($26$ bugs and $15$ smells from $81$ warnings; $51\%$ precision).
+
+Table~\ref{tab:related-work-comparison} compares five closely related protocol verifiers with our approach:
+\begin{itemize}
+    \item \textbf{Mungo and StMungo~\cite{kouzapas-et-al-2016}} compile Scribble specifications into Java typestate annotations and generated skeleton classes that branch on enum return values. We adopt DFSM lowering and boolean-return branching, but check native gRPC classes directly with no generated wrappers.
+    \item \textbf{Hu and Yoshida~\cite{hu-yoshida-2016}} and \textbf{Session~C~\cite{ng-yoshida-honda-2012-cc, ng-et-al-2012}} enforce protocols via state-indexed fluent Java channels or a custom C library (\texttt{libsess}). Retrofitting existing C++ gRPC codebases requires external contracts rather than rewriting callers onto new APIs.
+    \item \textbf{Marques et al.~\cite{marques-et-al-2013}} verify unmodified C MPI programs using inline ghost contracts in Microsoft VCC/SMT ($4$ programs, $256$--$429$~LOC). They prove deeper buffer and rank invariants at the cost of $3.9$--$4.7$ inline annotations per $100$~LOC and $3.7$--$11.4$\,s solver times; we trade memory proofs for zero inline C++ annotations and millisecond analysis.
+    \item \textbf{Coconut~\cite{alsubhi-et-al-2025}} encodes C++ typestates inside a C++20 template DSL checked by a GCC-13 GIMPLE pass with runtime alias monitoring. We avoid C++20 rewrites, IR lowering that obscures Protobuf setter calls, and runtime overhead, though Coconut's interprocedural alias tracking handles multi-function aliasing better than an intraprocedural walker.
+    \item \textbf{Resource Checkers and Rust/Go Tools:} Clang's \texttt{StreamChecker}~\cite{clang-streamchecker} tracks path-sensitive file lifecycles and Meta Infer/Pulse~\cite{le-et-al-2022} scales interprocedural bug finding to large C++ repositories, yet neither reads external Protobuf contracts or tracks \texttt{oneof} payload progressions. Session tools in Rust~\cite{jespersen-et-al-2015} and Go~\cite{lange-et-al-2018} rely on affine move types or extracted channel graphs that do not carry over directly to fixed C++ gRPC handles.
+\end{itemize}
+
+\begin{table*}[tbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llllll@{}}
+\toprule
+\textbf{System} & \textbf{Spec.\ Mechanism (Location)} & \textbf{Source Edits} & \textbf{API / Wrapper} & \textbf{Inline Burden} & \textbf{Enforcement} \\
+\midrule
+Mungo / StMungo~\cite{kouzapas-et-al-2016} & Scribble (external) & Annotations + skeletons & Java skeletons & Not reported & Static only \\
+Hu \& Yoshida~\cite{hu-yoshida-2016} & Scribble (external) & Rewrite to fluent API & Fluent channels & N/A & Static + linear runtime \\
+Session C~\cite{ng-yoshida-honda-2012-cc} & Scribble (external) & Rewrite to \texttt{libsess} & \texttt{libsess} C API & N/A & Static only \\
+Marques et al.~\cite{marques-et-al-2013} & VCC ghost (inline C) & Insert ghost pragmas & None (\texttt{mpi.h}) & $3.9$--$4.7$ / 100\,LOC & Static only \\
+Coconut~\cite{alsubhi-et-al-2025} & C++20 DSL (inline) & Rewrite in C++20 DSL & C++20 wrapper & Not reported & Static + alias runtime \\
+\textbf{This work} & \textbf{Protobuf options (external)} & \textbf{None} & \textbf{None (native gRPC)} & \textbf{0 / 100\,LOC} & \textbf{Static only} \\
+\bottomrule
+\end{tabular*}
+\caption{Comparison of protocol-checking systems across specification placement, implementation intrusiveness, wrappers, inline burden, and enforcement.}
+\label{tab:related-work-comparison}
+\end{table*}
+
+Two open problems motivate this work: (1)~verifying \emph{unmodified} synchronous C++ gRPC handlers jointly for stream lifecycle order and Protobuf payload progression with zero inline C++ annotations, and (2)~capturing gRPC's real-world failure, cancellation, final-write, null-handle, and server-cancellation rules cleanly inside a small finite-state domain rather than ad-hoc flags.
+
+\subsection{Research Questions, Contributions, and Organization}
+\label{sec:rqs-contributions}
+
+We evaluate our design against three research questions and four testable hypotheses (\textbf{H1}--\textbf{H4}):
+\begin{itemize}
+    \item \textbf{RQ1 (Expressiveness and Controlled Accuracy):} Can schema-embedded session contracts and default stream automata verify synchronous C++ gRPC endpoints with zero C++ edits (\textbf{H1}: $0/100$~LOC inline C++ annotations) and catch all planted lifecycle and payload faults without false alarms on controlled handlers (\textbf{H2})?
+    \item \textbf{RQ2 (Real-World Specificity and Bug Finding):} On unmodified open-source C++ handlers without project-specific tuning, what specificity on confirmed safe controls (\textbf{H4}: $\mathrm{Specificity} \ge 0.80$) and anomaly detection does intraprocedural checking achieve?
+    \item \textbf{RQ3 (End-to-End Build Overhead):} Does Clang syntax-tree checking add under $1\%$ paired wall-clock overhead over plain Clang syntax checking (\textbf{H3}: $O_{\mathrm{build}} < 1\%$)?
+\end{itemize}
+
+This paper makes three original contributions:
+\begin{enumerate}
+    \item \textbf{Schema-Embedded Dual DFSM Compiler:} A standalone compiler translating optional session-type contracts attached to Protobuf service definitions into deterministic client and dual server automata, backed by six built-in default stream lifecycles for unannotated services.
+    \item \textbf{Completed-DFSM Verification over a 3-Tuple State:} A compile-time lifecycle completion pass that folds null handles, transport aborts, cancellation cleanup, final-write closure, and server cancellation checks directly into the automaton, enabling a Clang AST verifier with a minimal 3-tuple abstract state, eager I/O splitting, and five-channel control-flow transfer.
+    \item \textbf{Provenance-Separated Empirical Study:} An evaluation across $26$ C++ handlers ($10$ controlled, $16$ unmodified open-source targets from five repositories) plus standalone gRPC loopback reproductions and a root-cause breakdown of intraprocedural false positives.
+\end{enumerate}
+
+The remainder of this article is organized as follows. Section~\ref{sec:methodology} presents our system architecture, formal DFSM completion model, 3-tuple semantics, and verification algorithms. Section~\ref{sec:evaluation} reports our step-by-step controlled evaluation, unmodified open-source audit, and dynamic loopback reproductions. Section~\ref{sec:discussion} interprets the results against RQ1--RQ3, compares with prior tools, examines threats to validity, and outlines future research directions.
