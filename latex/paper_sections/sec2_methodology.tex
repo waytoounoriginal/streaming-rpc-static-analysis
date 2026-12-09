@@ -1,0 +1,423 @@
+\section{Proposed Approach}
+\label{sec:methodology}
+
+Our pipeline verifies unmodified synchronous C++17 gRPC endpoints across all six standard stream classes (\texttt{ClientReader}, \texttt{ClientWriter}, \texttt{ClientReaderWriter}, and their \texttt{Server*} counterparts). Asynchronous completion-queue tags and callback reactors remain outside the current synchronous scope.
+
+We distinguish two complementary protocol layers: \textbf{Level~1 (stream lifecycle)} governs the legal ordering of stream operations (writes, reads, half-close, cancellation, and finalization), whereas \textbf{Level~2 (payload progression)} governs which Protobuf \texttt{oneof} variants or optional fields must be populated on each write.
+
+\subsection{Architecture and Three-Stage Pipeline}
+\label{sec:architecture}
+
+Verification runs in three decoupled stages (Figure~\ref{fig:dataflow}). We inspect the Clang C++ AST rather than lower-level compiler IR because high-level AST nodes retain stream template types, smart-pointer resets, and Protobuf setter calls before optimization erases them, while allowing independent timing of parsing and analysis:
+\begin{enumerate}
+    \item \textbf{Schema Contracts and Standard Codegen:} Service \texttt{.proto} files optionally attach a binary session-type string via custom \texttt{MethodOptions}. Standard \texttt{protoc} and \texttt{grpc\_cpp\_plugin} generate unchanged C++ headers.
+    \item \textbf{Dual DFSM Compiler:} A standalone compiler parses each contract, computes the dual server protocol ($\overline{S}$), checks determinism, and emits JSON state machines. Unannotated RPCs fall back automatically to six universal Level~1 default automata (Table~\ref{tab:default-l1}).
+    \item \textbf{Completed-DFSM AST Verifier:} The checker expands the base automaton with explicit gRPC lifecycle states (Algorithm~\ref{alg:complete-dfsm}) and analyzes each C++ handler over a compact 3-tuple abstract state (Algorithm~\ref{alg:split-loop}).
+\end{enumerate}
+
+\begin{figure*}[tbp]
+\centering
+\begin{tikzpicture}[
+    scale=0.86, transform shape,
+    >=stealth,
+    nodebox/.style={draw, rounded corners=2.5pt, align=center, font=\footnotesize, minimum height=0.84cm, inner sep=3.5pt},
+    data/.style={nodebox, fill=gray!10},
+    proc/.style={nodebox, fill=white, thick},
+    outbox/.style={nodebox, double, fill=gray!5}
+]
+    \node[data, text width=2.8cm] (cpp)    at (0.0,  1.55) {\textbf{Unmodified C++}\\Native \texttt{grpc::} code};
+    \node[data, text width=2.8cm] (proto)  at (4.0,  1.55) {\textbf{.proto Schemas}\\Optional contracts};
+    \node[proc, text width=2.9cm] (protoc) at (4.0,  0.0)  {\textbf{\texttt{protoc} + gRPC}\\Generated headers};
+    \node[proc, text width=3.0cm] (comp)   at (8.2,  1.55) {\textbf{Session Compiler}\\Parse \& dualize $\overline{S}$};
+    \node[data, text width=3.0cm] (fsm)    at (8.2,  0.0)  {\textbf{Base DFSM JSON}\\\texttt{grpc.session.v1}};
+    \node[proc, text width=2.8cm] (clang)  at (0.0,  0.0)  {\textbf{Clang Frontend}\\Syntax-only AST};
+    \node[proc, text width=3.2cm] (verif)  at (12.6, 0.0)  {\textbf{3-Tuple Checker}\\Complete $\widehat{M}_r$ + Walk};
+    \node[outbox, text width=3.2cm] (diag) at (12.6, 1.55) {\textbf{Verdict}\\\texttt{PASS} / Diagnostics};
+
+    \draw[->, thick] (proto.south)  -- (protoc.north);
+    \draw[->, thick] (proto.east)   -- (comp.west);
+    \draw[->, thick] (comp.south)   -- (fsm.north);
+    \draw[->, thick] (cpp.south)    -- (clang.north);
+    \draw[->, thick] (protoc.west)  -- node[above, font=\scriptsize] {\texttt{\#include}} (clang.east);
+    \draw[->, thick] (clang.south)  -- +(0,-0.4) -| node[pos=0.25, below, font=\scriptsize] {Clang AST JSON} (verif.south);
+    \draw[->, thick] (fsm.east)     -- (verif.west);
+    \draw[->, thick] (verif.north)  -- (diag.south);
+\end{tikzpicture}
+\caption{Three-stage verification pipeline linking standard \texttt{protoc} code generation, dual DFSM compilation, lifecycle completion, and Clang AST checking.}
+\label{fig:dataflow}
+\end{figure*}
+
+\subsection{Session Grammars, Endpoint Duality, and Base DFSMs}
+\label{sec:formal-grammars}
+
+Because gRPC stream methods are asymmetric---clients explicitly half-close with \texttt{WritesDone()} and finalize with \texttt{Finish()}, while servers terminate by returning a \texttt{grpc::Status}---we separate the author-written client grammar $S_{\mathrm{client}}$ from the compiler-projected server grammar $S_{\mathrm{server}} = \overline{S_{\mathrm{client}}}$:
+\begin{equation}
+\label{eq:session-grammar}
+\footnotesize
+\begin{aligned}
+S_{\mathrm{client}} &::=\; {!}T[\gamma]; S \mid {?}T[\gamma]; S \mid \oplus\{l_i : S_i\}_{i \in I} \mid \&\{l_i : S_i\}_{i \in I} \\
+                    &\quad\;\mid\; \mu X. S \mid X \mid \mathsf{WritesDone}; S \mid \mathsf{ClientStatus}(\varsigma) \mid \mathsf{end}, \\
+S_{\mathrm{server}} &::=\; {?}T[\gamma]; S' \mid {!}T[\gamma]; S' \mid \&\{l_i : S'_i\}_{i \in I} \mid \oplus\{l_i : S'_i\}_{i \in I} \\
+                    &\quad\;\mid\; \mu X. S' \mid X \mid \mathsf{PeerEOS}; S' \mid \mathsf{ServerStatus}(\varsigma) \mid \mathsf{end},
+\end{aligned}
+\end{equation}
+where $T \in \mathcal{T}$ is a message type, $\gamma \in \Gamma \cup \{\bot\}$ an optional Level~2 payload guard, $l_i \in \mathcal{L}$ branch labels, $X \in \mathcal{X}$ recursion variables, and $\varsigma \in \{\mathsf{OK}, \mathsf{ERR}\}$. Duality $\overline{S}$ flips send and receive (${!} \leftrightarrow {?}$), internal and external choice ($\oplus \leftrightarrow \&$), half-close ($\mathsf{WritesDone} \mapsto \mathsf{PeerEOS}$), and status return ($\mathsf{ClientStatus} \mapsto \mathsf{ServerStatus}$), while preserving recursion and $\mathsf{end}$.
+
+The compiler lowers $S_r$ ($r \in \{\mathrm{client}, \mathrm{server}\}$) into a deterministic base automaton $M_r = (Q, \Sigma, \delta, q_0, F_{\mathrm{norm}})$ over the event alphabet
+\begin{equation}
+\label{eq:alphabet}
+\footnotesize
+\begin{aligned}
+\Sigma = \bigl\{&\mathsf{Write}(T,\gamma,\omega),\; \mathsf{WriteLast}(T,\gamma,\omega),\; \mathsf{Read}(T,\rho), \\
+                &\mathsf{WritesDone}(\omega),\; \mathsf{Finish}(\varsigma),\; \mathsf{TryCancel},\; \mathsf{Reset}, \\
+                &\mathsf{ServerReturn}(\varsigma),\; \mathsf{ServerCancelled}(\mathsf{bool})\bigr\},
+\end{aligned}
+\end{equation}
+where $\omega \in \{\mathsf{ok}, \mathsf{fail}\}$ and $\rho \in \{\mathsf{ok}, \mathsf{eos}\}$.
+
+As a concrete example, consider a streaming upload RPC that requires an initial configuration frame (\texttt{init}) followed by zero or more data chunks (\texttt{chunk}), a write half-close, server acknowledgments, and finalization:
+\begin{equation}
+\label{eq:worked-ex}
+\footnotesize
+\begin{aligned}
+S_{\mathrm{ex}} &= {!}\mathsf{Frame}[\mathtt{init}];\; \mu X.\bigl(\oplus\{\mathtt{chunk}: {!}\mathsf{Frame}[\mathtt{chunk}]; X, \\
+&\quad \mathtt{done}: \mathsf{WritesDone};\; \mu Y.\&\{\mathtt{ack}: {?}\mathsf{Summary}; Y,\; \mathtt{eof}: \mathsf{end}\}\}\bigr).
+\end{aligned}
+\end{equation}
+Figure~\ref{fig:worked-example} shows the compiled 5-state client and 4-state dual server automata alongside the schema option and an unmodified C++ client. When an RPC carries no custom option, the checker uses one of the six universal Level~1 default automata illustrated in Figure~\ref{fig:default-l1-fsms} and summarized in Table~\ref{tab:default-l1}.
+
+\begin{figure*}[tbp]
+\centering
+\begin{tikzpicture}[
+    scale=0.84, transform shape,
+    >={Stealth[length=4.5pt]},
+    statebox/.style={circle, draw, thick, minimum size=0.72cm, inner sep=1pt, font=\scriptsize\ttfamily, fill=white},
+    accept/.style={double distance=1.6pt, fill=gray!8},
+    every loop/.style={min distance=5.5mm, looseness=4.5}
+]
+    \node[anchor=west, font=\footnotesize\bfseries] at (-0.6, 1.15) {(a) Client Base DFSM ($|Q|=5$)};
+    \node[statebox, initial, initial text=] (c0) at (0.0, 0.0) {S0};
+    \node[statebox] (c1) at (3.2, 0.0) {S1};
+    \node[statebox] (c2) at (6.4, 0.0) {S2};
+    \node[statebox] (c3) at (9.6, 0.0) {S3};
+    \node[statebox, accept] (c4) at (12.8, 0.0) {S4};
+    \path[->, thick]
+        (c0) edge node[below, font=\scriptsize] {\texttt{Write[init]}} (c1)
+        (c1) edge[loop above] node[above, font=\scriptsize] {\texttt{Write[chunk]}} (c1)
+        (c1) edge node[below, font=\scriptsize] {\texttt{WritesDone}} (c2)
+        (c2) edge[loop above] node[above, font=\scriptsize] {\texttt{Read(ok)}} (c2)
+        (c2) edge node[below, font=\scriptsize] {\texttt{Read(eos)}} (c3)
+        (c3) edge node[below, font=\scriptsize] {\texttt{Finish}} (c4);
+
+    \node[anchor=west, font=\footnotesize\bfseries] at (-0.6, -1.5) {(b) Dual Server Base DFSM ($|Q|=4$, via $\overline{S_{\mathrm{ex}}}$)};
+    \node[statebox, initial, initial text=] (s0) at (1.5, -2.85) {S0};
+    \node[statebox] (s1) at (4.9, -2.85) {S1};
+    \node[statebox] (s2) at (8.3, -2.85) {S2};
+    \node[statebox, accept] (s3) at (11.7, -2.85) {S3};
+    \path[->, thick]
+        (s0) edge node[below, font=\scriptsize] {\texttt{Read[init]}} (s1)
+        (s1) edge[loop above] node[above, font=\scriptsize] {\texttt{Read[chunk]}} (s1)
+        (s1) edge node[below, font=\scriptsize] {\texttt{Read(eos)}} (s2)
+        (s2) edge[loop above] node[above, font=\scriptsize] {\texttt{Write(ok)}} (s2)
+        (s2) edge node[below, font=\scriptsize] {\texttt{ServerReturn(OK)}} (s3);
+\end{tikzpicture}
+\vspace{4pt}
+
+\begin{minipage}[t]{0.47\textwidth}
+\begin{lstlisting}[morekeywords={extend,message,oneof,service,rpc,returns,stream,option,string,bytes}]
+message Frame {
+  oneof body { InitConfig init = 1;
+               bytes chunk = 2; }
+}
+service ConfigStreamer {
+  rpc Upload(stream Frame) returns (stream Summary) {
+    option (session_type) = "!Frame[init]; rec X."
+      " (+{data: !Frame[chunk]; X,"
+      " done: WritesDone; ?Summary; end})";
+  }
+}
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.50\textwidth}
+\begin{lstlisting}[language=C++]
+auto stream = stub->Upload(&ctx);  // S0
+Frame init_f; init_f.mutable_init()->set_codec("pcm");
+stream->Write(init_f);             // S0 -> S1
+for (const auto& c : chunks) {
+  Frame f; f.set_chunk(c);
+  if (!stream->Write(f)) break;    // S1 | __ABORT__
+}
+stream->WritesDone();              // S1->S2 | __ABORT__
+Summary s; while (stream->Read(&s)) {} // S2->S3 | __ABORT__
+return stream->Finish();           // S3->S4 | __DONE__
+\end{lstlisting}
+\end{minipage}
+\caption{Worked protocol~\eqref{eq:worked-ex}: compiled client/server base DFSMs, \texttt{.proto} contract option, and unmodified C++ client.}
+\label{fig:worked-example}
+\end{figure*}
+
+\begin{figure*}[tbp]
+\centering
+\begin{tikzpicture}[
+    scale=0.80, transform shape,
+    >={Stealth[length=4.6pt]},
+    snode/.style={draw, rounded corners=4pt, thick, minimum height=0.56cm, inner xsep=4pt, inner ysep=2.2pt, align=center, font=\scriptsize\ttfamily, fill=white},
+    sacc/.style={snode, double distance=1.5pt, fill=gray!8},
+    imp/.style={->, dashed, gray!80!black, thick},
+    elbl/.style={font=\scriptsize},
+    every loop/.style={min distance=5.2mm, looseness=4.4}
+]
+    \begin{scope}[shift={(0.0, 0.0)}]
+        \node[anchor=west, font=\small\bfseries] at (-0.5, 1.45) {(a) \texttt{ClientReader<R>}};
+        \node[snode, initial, initial text=] (cr0) at (0.7, 0.0) {S0\_READING};
+        \node[snode] (cr1) at (4.4, 0.0) {S1\_EOS\_\\AWAIT\_FINISH};
+        \node[sacc]  (cr2) at (8.1, 0.0) {S2\_FINISHED};
+        \path[->, thick]
+            (cr0) edge[loop above] node[above, elbl] {\texttt{Read(ok)}} (cr0)
+            (cr0) edge node[above, elbl] {\texttt{Read(eos)}} (cr1)
+            (cr1) edge node[above, elbl] {\texttt{Finish(OK)}} (cr2);
+        \draw[imp] (cr0) to[out=-30, in=-150, looseness=0.50] node[below, elbl] {\texttt{Finish(OK)} (imp., cond.)} (cr2);
+    \end{scope}
+
+    \begin{scope}[shift={(10.2, 0.0)}]
+        \node[anchor=west, font=\small\bfseries] at (-0.5, 1.45) {(b) \texttt{ClientWriter<W>}};
+        \node[snode, initial, initial text=] (cw0) at (0.7, 0.0) {S0\_WRITING};
+        \node[snode] (cw1) at (4.4, 0.0) {S1\_HALF\_\\CLOSED};
+        \node[sacc]  (cw2) at (8.0, 0.0) {S2\_FINISHED};
+        \path[->, thick]
+            (cw0) edge[loop above] node[above, elbl] {\texttt{Write(ok)}} (cw0)
+            (cw0) edge node[above, align=center, elbl] {\texttt{WritesDone}\\/\texttt{WriteLast}} (cw1)
+            (cw1) edge node[above, elbl] {\texttt{Finish(OK)}} (cw2);
+        \draw[imp] (cw0) to[out=-30, in=-150, looseness=0.50] node[below, elbl] {\texttt{Finish(OK)} (imp.)} (cw2);
+    \end{scope}
+
+    \begin{scope}[shift={(1.4, -4.25)}]
+        \node[anchor=west, font=\small\bfseries] at (-1.9, 2.55) {(c) \texttt{ClientReaderWriter<W,R>} (no \texttt{Write} after \texttt{Read(eos)})};
+        \node[snode, initial, initial text=] (crw0) at (0.8, 0.0) {S0\_OPEN};
+        \node[snode] (crw1) at (5.3, 1.15) {S1\_WRITE\_\\CLOSED};
+        \node[snode] (crw2) at (10.0, 0.0) {S2\_RESPONSE\_\\EOS};
+        \node[sacc]  (crw3) at (14.4, 0.0) {S3\_FINISHED};
+        \path[->, thick]
+            (crw0) edge[loop left] node[left, align=right, elbl] {\texttt{Write(ok)}\\\texttt{Read(ok)}} (crw0)
+            (crw0) edge node[above left=0pt, align=center, elbl] {\texttt{WritesDone}\\/\texttt{WriteLast}} (crw1)
+            (crw1) edge[loop above] node[above, elbl] {\texttt{Read(ok)} (no \texttt{Write})} (crw1)
+            (crw1) edge node[above right=0pt, elbl] {\texttt{Read(eos)}} (crw2)
+            (crw0) edge node[below, elbl] {\texttt{Read(eos)} (closes call)} (crw2)
+            (crw2) edge node[above, elbl] {\texttt{Finish(OK)}} (crw3);
+        \draw[imp] (crw1) to[out=10, in=115] node[above right=1pt, elbl] {\texttt{Finish(OK)} (cond.)} (crw3);
+        \draw[imp] (crw0) .. controls (3.0, -1.7) and (11.8, -1.7) .. node[below, elbl] {\texttt{Finish(OK)} (implicit, cond.)} (crw3);
+    \end{scope}
+
+    \begin{scope}[shift={(0.0, -7.85)}]
+        \node[anchor=west, font=\small\bfseries] at (-0.5, 1.45) {(d) \texttt{ServerWriter<W>}};
+        \node[snode, initial, initial text=] (sw0) at (0.8, 0.0) {S0\_WRITING};
+        \node[sacc]  (sw1) at (5.7, 0.0) {S1\_FINISHED};
+        \path[->, thick]
+            (sw0) edge[loop above] node[above, elbl] {\texttt{Write(ok)} / \texttt{WriteLast}} (sw0)
+            (sw0) edge node[above, elbl] {\texttt{ServerReturn(OK)}} (sw1);
+    \end{scope}
+
+    \begin{scope}[shift={(10.2, -7.85)}]
+        \node[anchor=west, font=\small\bfseries] at (-0.5, 1.45) {(e) \texttt{ServerReader<R>}};
+        \node[snode, initial, initial text=] (sr0) at (0.7, 0.0) {S0\_READING};
+        \node[snode] (sr1) at (4.4, 0.0) {S1\_INPUT\_\\CLOSED};
+        \node[sacc]  (sr2) at (8.1, 0.0) {S2\_FINISHED};
+        \path[->, thick]
+            (sr0) edge[loop above] node[above, elbl] {\texttt{Read(ok)}} (sr0)
+            (sr0) edge node[above, elbl] {\texttt{Read(eos)}} (sr1)
+            (sr1) edge node[above, align=center, elbl] {\texttt{Server}\\\texttt{Return(OK)}} (sr2);
+        \draw[imp] (sr0) to[out=-30, in=-150, looseness=0.50] node[below, elbl] {\texttt{ServerReturn(OK)} (imp.)} (sr2);
+    \end{scope}
+
+    \begin{scope}[shift={(2.4, -11.1)}]
+        \node[anchor=west, font=\small\bfseries] at (-0.8, 1.45) {(f) \texttt{ServerReaderWriter<W,R>}};
+        \node[snode, initial, initial text=] (srw0) at (1.0, 0.0) {S0\_OPEN};
+        \node[snode] (srw1) at (6.3, 0.0) {S1\_INPUT\_\\CLOSED};
+        \node[sacc]  (srw2) at (11.6, 0.0) {S2\_FINISHED};
+        \path[->, thick]
+            (srw0) edge[loop above] node[above, elbl] {\texttt{Read(ok)}, \texttt{Write(ok)}} (srw0)
+            (srw0) edge node[above, elbl] {\texttt{Read(eos)}} (srw1)
+            (srw1) edge[loop above] node[above, elbl] {\texttt{Write(ok)} (no \texttt{Read})} (srw1)
+            (srw1) edge node[above, elbl] {\texttt{ServerReturn(OK)}} (srw2);
+        \draw[imp] (srw0) to[out=-24, in=-156, looseness=0.56] node[below, elbl] {\texttt{ServerReturn(OK)} (imp.)} (srw2);
+    \end{scope}
+\end{tikzpicture}
+\caption{Six universal Level~1 base automata governing unannotated synchronous C++ gRPC~1.72.0 stream classes (tabulated in Table~\ref{tab:default-l1}).}
+\label{fig:default-l1-fsms}
+\end{figure*}
+
+\begin{table*}[tbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.20\textwidth}>{\raggedright\arraybackslash}p{0.13\textwidth}>{\raggedright\arraybackslash}p{0.51\textwidth}>{\raggedright\arraybackslash}p{0.12\textwidth}@{}}
+\toprule
+\textbf{gRPC Stream Class} & \textbf{Initial State} & \textbf{Base Permitted Transitions ($\delta$, Synchronized with Checker)} & \textbf{Terminal} \\
+\midrule
+\texttt{ClientReader<R>} & \texttt{S0\_READING} & \texttt{S0}: \texttt{Read(ok)->S0}, \texttt{Read(eos)->S1\_EOS\_AWAIT\_FINISH}, \texttt{Finish->S2}; \texttt{S1}: \texttt{Finish->S2} & \texttt{S2\_FINISHED} \\
+\texttt{ClientWriter<W>} & \texttt{S0\_WRITING} & \texttt{S0}: \texttt{Write(ok)->S0}, \texttt{WritesDone/WriteLast->S1\_HALF\_CLOSED}, \texttt{Finish->S2}; \texttt{S1}: \texttt{Finish->S2} & \texttt{S2\_FINISHED} \\
+\texttt{ClientReaderWriter} & \texttt{S0\_OPEN} & \texttt{S0}: \texttt{Write/Read(ok)->S0}, \texttt{WritesDone/WriteLast->S1\_WRITE\_CLOSED}, \texttt{Read(eos)->S2\_RESPONSE\_EOS}, \texttt{Finish->S3}; \texttt{S1}: \texttt{Read(ok)->S1}, \texttt{Read(eos)->S2}, \texttt{Finish->S3}; \texttt{S2}: \texttt{Finish->S3} & \texttt{S3\_FINISHED} \\
+\texttt{ServerReader<R>} & \texttt{S0\_READING} & \texttt{S0}: \texttt{Read(ok)->S0}, \texttt{Read(eos)->S1\_INPUT\_CLOSED}, \texttt{ServerReturn(OK)->S2}; \texttt{S1}: \texttt{ServerReturn(OK)->S2} & \texttt{S2\_FINISHED} \\
+\texttt{ServerWriter<W>} & \texttt{S0\_WRITING} & \texttt{S0}: \texttt{Write(ok)->S0}, \texttt{ServerReturn(OK)->S1} (post-\texttt{WriteLast} rejects \texttt{Write}) & \texttt{S1\_FINISHED} \\
+\texttt{ServerReaderWriter} & \texttt{S0\_OPEN} & \texttt{S0}: \texttt{Read/Write(ok)->S0}, \texttt{Read(eos)->S1\_INPUT\_CLOSED}, \texttt{ServerReturn(OK)->S2}; \texttt{S1}: \texttt{Write(ok)->S1}, \texttt{ServerReturn(OK)->S2} & \texttt{S2\_FINISHED} \\
+\bottomrule
+\end{tabular*}
+\caption{Six universal Level~1 base automata for unannotated synchronous C++ gRPC~1.72.0 stream classes.}
+\label{tab:default-l1}
+\end{table*}
+
+\subsection{Lifecycle DFSM Completion and Level~2 Payload Domain}
+\label{sec:dfsm-completion}
+
+Production gRPC streams involve lifecycle cases beyond ideal message exchanges: uninitialized null handles, smart-pointer resets, failed writes that permit early abort exits, best-effort client cancellation, final-write closure (\texttt{WriteLast}), partial-read advisories before \texttt{Finish()}, and server cancellation checks after end-of-stream. Rather than scattering ad-hoc flags throughout the AST walker, we fold all per-stream lifecycle modes once into a \textbf{completed lifecycle DFSM} $\widehat{M}_r = (\widehat{Q}, \Sigma, \widehat{\delta}, q_0, \widehat{F})$ via Algorithm~\ref{alg:complete-dfsm} (shown for clients in Figure~\ref{fig:completed-dfsm}):
+\begin{itemize}
+    \item \textbf{Shared Terminal States:} \texttt{\_\_NULL\_\_} represents an unstarted or reset handle (rejecting all stream I/O); \texttt{\_\_ABORT\_\_} represents a valid failed write or half-close (forbidding further writes while permitting loop-break teardown reads/half-close and \texttt{Finish()}); and \texttt{\_\_DONE\_\_} represents a finalized stream (allowing only pointer reset).
+    \item \textbf{Client Cleanup and Partial-Read Advisories:} \texttt{\_\_CLEANUP\_\_} (non-terminal) is entered on client cancellation or an unexpected single-read end-of-stream, allowing draining reads and requiring \texttt{Finish()}. On default Level~1 readers and bidirectional streams, splitting readable states into an unread state and a \texttt{\_\_PARTIAL\_READ} twin attaches conditional verification warnings directly to early \texttt{Finish()} edges.
+    \item \textbf{Server Closure and Cancellation:} Server write states gain a write-closed twin (\texttt{\_\_WCLOSED}) after \texttt{WriteLast}. Post-EOS states split on \texttt{IsCancelled()} into \texttt{\_\_ABORT\_\_} (confirmed cancellation) and \texttt{\_\_EOS\_NORM} (confirmed normal close), whereas pre-EOS states remain unchanged so an early \texttt{!IsCancelled()} guard never falsely claims normal end-of-stream.
+\end{itemize}
+
+\begin{figure*}[tbp]
+\centering
+\begin{tikzpicture}[
+    scale=0.84, transform shape,
+    >={Stealth[length=4.5pt]},
+    qnode/.style={draw, rounded corners=4pt, thick, minimum height=0.64cm, inner xsep=5pt, align=center, font=\scriptsize\ttfamily, fill=white},
+    qacc/.style={qnode, double distance=1.5pt, fill=gray!10},
+    elbl/.style={font=\scriptsize}
+]
+    \node[qacc]  (null)  at (0.0,  0.0) {\_\_NULL\_\_};
+    \node[qnode] (base)  at (4.0,  0.0) {Base $q \in Q \setminus F_{\mathrm{norm}}$\\(incl.\ $q$\_\_PARTIAL\_READ)};
+    \node[qnode] (clean) at (9.4,  1.05) {\_\_CLEANUP\_\_};
+    \node[qacc]  (abort) at (9.4, -1.10) {\_\_ABORT\_\_};
+    \node[qacc]  (done)  at (14.4, 0.0) {\_\_DONE\_\_ / $F_{\mathrm{norm}}$};
+
+    \path[->, thick]
+        (null)  edge node[above, elbl] {\texttt{stub->RPC()}} (base)
+        (base)  edge[bend left=11] node[above, sloped, elbl] {\texttt{TryCancel} / early \texttt{Read(eos)}} (clean)
+        (base)  edge[bend right=11] node[below, sloped, elbl] {legal \texttt{Write}/\texttt{WD}(\texttt{fail})} (abort)
+        (base)  edge node[above, elbl] {\texttt{Finish(OK)}} (done)
+        (clean) edge[loop above] node[above, elbl] {\texttt{Read}, \texttt{TryCancel}} (clean)
+        (clean) edge[bend left=9] node[above, sloped, elbl] {\texttt{Finish(OK)}} (done)
+        (abort) edge[loop below] node[below, elbl] {\texttt{WritesDone}, \texttt{Read}, \texttt{TryCancel} (no \texttt{Write})} (abort)
+        (abort) edge[bend right=9] node[below, sloped, elbl] {\texttt{Finish(OK)}} (done);
+    \draw[->, thick, dashed] (done.north) .. controls (12.0, 2.35) and (2.0, 2.35) .. node[above, elbl] {\texttt{Reset} (\texttt{.reset()})} (null.north);
+\end{tikzpicture}
+\caption{Client lifecycle overlay synthesized by \texttt{CompleteLifecycleDFSM} (Algorithm~\ref{alg:complete-dfsm}). Double-bordered states belong to $\widehat{F}$ and allow safe scope exit.}
+\label{fig:completed-dfsm}
+\end{figure*}
+
+\begin{ieeealg}{\texttt{CompleteLifecycleDFSM}$(M_r, \text{role}, \text{rpc\_type}, \text{is\_default\_l1})$}{alg:complete-dfsm}
+\begin{tabular}{@{}r@{\hspace{8pt}}l@{}}
+1: & $(\widehat{Q}, \widehat{\delta}) \gets \mathrm{copy}(Q, \delta)$;\quad add terminal states $\mathtt{\_\_NULL\_\_}, \mathtt{\_\_ABORT\_\_}, \mathtt{\_\_DONE\_\_}$ to $\widehat{Q}$ \\
+2: & \kw{if} $\text{role} = \mathrm{client}$ \kw{then} \\
+3: & \quad add non-terminal $\mathtt{\_\_CLEANUP\_\_}$ with $\mathsf{Read}(\mathsf{ok}/\mathsf{eos}), \mathsf{TryCancel} \to \mathtt{\_\_CLEANUP\_\_}$ and $\mathsf{Finish}(\mathsf{OK}) \to \mathtt{\_\_DONE\_\_}$ \\
+4: & \quad on $\mathtt{\_\_ABORT\_\_}$: add $\mathsf{WritesDone}, \mathsf{Read}, \mathsf{TryCancel} \to \mathtt{\_\_ABORT\_\_}$; $\mathsf{Finish}(\mathsf{OK}) \to \mathtt{\_\_DONE\_\_}$; $\mathsf{Reset} \to \mathtt{\_\_NULL\_\_}$ \\
+5: & \quad \kw{if} $\text{is\_default\_l1} \land \text{rpc\_type} \neq \mathrm{CLIENT\_STREAMING}$ \kw{then} \\
+6: & \qquad \kw{for each} readable, finishable $q \in Q \setminus F_{\mathrm{norm}}$ \kw{do} \\
+7: & \quad\qquad create $q\mathtt{\_\_PARTIAL\_READ}$; redirect $q \xrightarrow{\mathsf{Read}(\mathsf{ok})} q\mathtt{\_\_PARTIAL\_READ}$; attach conditional advisories to $\mathsf{Finish}$ \\
+8: & \quad \kw{for each} base state $q \in Q$ \kw{do} \\
+9: & \qquad \kw{if} $q$ enables $\mathsf{Write}$ \kw{then} add $\mathsf{Write}(\mathsf{fail}) \to \mathtt{\_\_ABORT\_\_}$ and enabled $\mathsf{WriteLast}(\gamma,\mathsf{ok}/\mathsf{fail})$ edges \\
+10: & \qquad \kw{if} $q$ enables $\mathsf{WritesDone}$ \kw{then} add $\mathsf{WritesDone}(\mathsf{fail}) \to \mathtt{\_\_ABORT\_\_}$ \\
+11: & \qquad \kw{if} $q$ enables $\mathsf{Read}(\mathsf{ok})$ but not $\mathsf{Read}(\mathsf{eos})$ \kw{then} add $\mathsf{Read}(\mathsf{eos}) \to \mathtt{\_\_CLEANUP\_\_}$ \\
+12: & \qquad \kw{if} $q \in F_{\mathrm{norm}}$ \kw{then} add $\mathsf{Reset} \to \mathtt{\_\_NULL\_\_}$ \kw{else} add $\mathsf{TryCancel} \to \mathtt{\_\_CLEANUP\_\_}$ \\
+13: & \kw{else} \textit{// server role} \\
+14: & \quad on $\mathtt{\_\_ABORT\_\_}$: add $\mathsf{ServerReturn}(\mathsf{OK}) \to \mathtt{\_\_DONE\_\_}$ and $\mathsf{Reset} \to \mathtt{\_\_NULL\_\_}$ \\
+15: & \quad \kw{for each} write-enabled $q \in Q \setminus F_{\mathrm{norm}}$ \kw{do} create $q\mathtt{\_\_WCLOSED}$ (no $\mathsf{Write}$) for $\mathsf{WriteLast}(\mathsf{ok})$; add $\mathsf{Write}/\mathsf{WriteLast}(\mathsf{fail}) \to \mathtt{\_\_ABORT\_\_}$ \\
+16: & \quad \kw{for each} single-read $q \in Q$ lacking $\mathsf{Read}(\mathsf{eos})$ \kw{do} create $q\mathtt{\_\_EOS\_AMBIG}$ with $q \xrightarrow{\mathsf{Read}(\mathsf{eos})} q\mathtt{\_\_EOS\_AMBIG}$ \\
+17: & \quad \kw{for each} EOS-entry state $q \in Q_{\mathrm{eos}}$ \kw{do} create $q\mathtt{\_\_EOS\_NORM}$; add $q \xrightarrow{\mathsf{ServerCancelled}(\mathsf{true})} \mathtt{\_\_ABORT\_\_}$ and $q \xrightarrow{\mathsf{ServerCancelled}(\mathsf{false})} q\mathtt{\_\_EOS\_NORM}$ \\
+18: & \quad \kw{for each} non-EOS state $q \notin Q_{\mathrm{eos}}$ \kw{do} add self-loops $q \xrightarrow{\mathsf{ServerCancelled}(\mathsf{true}/\mathsf{false})} q$ \\
+19: & \kw{return} $(\widehat{Q}, \widehat{\delta}, \widehat{F})$
+\end{tabular}
+\end{ieeealg}
+
+\paragraph{Level~2 Product Payload Domain.}
+To track message constraints without letting an optional field update overwrite an active \texttt{oneof} choice, we store each message variable's state as a product map:
+\begin{equation}
+\label{eq:product-payload}
+\footnotesize
+\mu_p : \mathcal{V}_{\mathrm{msg}} \longrightarrow \bigl((\mathcal{G}_{\mathrm{oneof}} \rightharpoonup \mathcal{D}_{\mathrm{oneof}}) \;\times\; (\mathcal{F}_{\mathrm{field}} \rightharpoonup \mathcal{D}_{\mathrm{pres}})\bigr),
+\end{equation}
+where $\mathcal{D}_{\mathrm{oneof}} = \{\mathsf{NotSet}, \mathsf{Unknown}\} \cup \{\mathsf{Case}(c)\}$ and $\mathcal{D}_{\mathrm{pres}} = \{\mathsf{Absent}, \mathsf{Present}, \mathsf{Unknown}\}$. Syntactic setters and clearers update only their respective group or field slot, and conjunctive guards require every clause to hold. Implicit proto3 scalars, repeated appends, arithmetic value checks, and runtime case switches are outside scope.
+
+\subsection{3-Tuple Abstract State and Five-Channel Semantics}
+\label{sec:3tuple-semantics}
+
+Given the completed automaton $\widehat{M}_r$, each program point holds a deduplicated frontier $W$ of compact \textbf{3-tuple configurations}:
+\begin{equation}
+\label{eq:3tuple-config}
+\footnotesize
+c = (\mu_s,\; \mu_p,\; \mu_v) \;\in\; (\mathcal{V}_{\mathrm{stream}} \rightharpoonup \widehat{Q}) \times \mathrm{PayloadMap} \times (\mathcal{V}_{\mathrm{scalar}} \rightharpoonup \mathcal{D}_{\mathrm{val}}),
+\end{equation}
+where $\mathcal{D}_{\mathrm{val}} = \{\mathsf{T}, \mathsf{F}, \mathsf{last\_msg}, \mathsf{OK}, \mathsf{non\_ok}, \mathsf{Unknown}\}$ tracks boolean I/O outcomes (plus temporary short-circuit predicates), last-message write options, and server return statuses. Every stream call steps through $\widehat{\delta}$; if no matching edge exists or a payload guard fails, the checker reports a diagnostic and leaves $\mu_s(v)$ unchanged so an illegal call can never bypass downstream cleanup.
+
+\paragraph{Eager Dual-Outcome Splitting.}
+Whenever code observes the boolean result of a stream operation---such as \texttt{bool ok = stream->Write(req)} or \texttt{if (!stream->Read(\&r))}---the checker splits each state immediately into a success configuration ($\mu_v[\mathtt{ok}] = \mathsf{T}$) and a failure configuration ($\mu_v[\mathtt{ok}] = \mathsf{F}$). This handles positive and negated branches symmetrically, drops stale provenance automatically when a boolean variable is overwritten, and rejects illegal failed writes because disabled states have no transition into \texttt{\_\_ABORT\_\_}.
+
+\paragraph{Short-Circuit Predicate Correlation.}
+Production handlers often guard reads with a conjunction such as \texttt{if (!stop.IsStopRequested() \&\& stream->Read(\&r))} followed by an \texttt{else if (stop.IsStopRequested())} branch that cancels the context. When splitting a conjunction, the checker records the zero-argument left-hand predicate in $\mu_v$ across the enclosing \texttt{if/else} chain and prunes the temporary key on exit, keeping short-circuit checking sound without adding loop states.
+
+\paragraph{Five-Channel Control Flow and Bounded Loops.}
+Each statement block returns five separate exit channels:
+\begin{equation}
+\label{eq:five-channels}
+\footnotesize
+\mathcal{W} = (W_{\mathrm{normal}},\; W_{\mathrm{return}},\; W_{\mathrm{throw}},\; W_{\mathrm{break}},\; W_{\mathrm{continue}}).
+\end{equation}
+Table~\ref{tab:transfer-summary} summarizes how C++ control-flow constructs update $(\mu_s, \mu_p, \mu_v)$ and route states across these five channels. In particular, every \texttt{throw} statement terminates normal fallthrough and routes states to $W_{\mathrm{throw}}$ (caught by enclosing \texttt{catch} blocks or checked for leaks if uncaught), and leaving any block prunes non-stream locals from $\mu_p$ and $\mu_v$. Algorithm~\ref{alg:split-loop} combines condition splitting with worklist fixed-point loop iteration up to \texttt{MAX\_LOOP\_STATES} $= 64$. Because $\widehat{Q}$, $\mathcal{D}_{\mathrm{val}}$, and the AST's variable sets are finite, loop exploration always terminates.
+
+\begin{table}[tbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.29\columnwidth}>{\raggedright\arraybackslash}p{0.67\columnwidth}@{}}
+\toprule
+\textbf{C++ Construct} & \textbf{Abstract Transfer Effect on $(\mu_s, \mu_p, \mu_v)$} \\
+\midrule
+Stream I/O statement & Steps $\mu_s(v)$ via $\widehat{\delta}$ (checking $\mu_p(m)$ on writes). \\
+Observed I/O bool & Eagerly splits into $c_{\mathrm{ok}}$ ($\mathsf{T}$) and $c_{\mathrm{fail}}$ ($\mathsf{F}$). \\
+\texttt{if} / \texttt{else} & Splits via \texttt{SplitCondition}; merges all 5 channels; prunes temporary \texttt{pred:} keys. \\
+\texttt{return} / \texttt{throw} & Empties $W_{\mathrm{normal}}$; checks $\mu_s(v) \in \widehat{F}$ (or routes to \texttt{catch} inside \texttt{try}). \\
+\texttt{break} / \texttt{continue} & Routes $W$ into $W_{\mathrm{break}}$ (loop exit) or $W_{\mathrm{continue}}$ (loop header). \\
+Block exit & Prunes non-stream block-local variables from $\mu_p$ and $\mu_v$. \\
+\bottomrule
+\end{tabular*}
+\caption{Summary of five-channel abstract transfer rules over the 3-tuple state.}
+\label{tab:transfer-summary}
+\end{table}
+
+\begin{ieeealg}{\texttt{SplitCondition} and \texttt{RunFixedPointLoop}}{alg:split-loop}
+\begin{tabular}{@{}r@{\hspace{8pt}}l@{}}
+1: & \kw{procedure} \texttt{SplitCondition}$(\text{cond}, W)$ \\
+2: & \quad \kw{if} $\text{cond}$ calls server \texttt{IsCancelled()} \kw{then return} step $W$ on $\mathsf{ServerCancelled}(\mathsf{true})$ vs.\ $\mathsf{ServerCancelled}(\mathsf{false})$ \\
+3: & \quad \kw{if} $\text{cond}$ tests stream handle $v$ for null \kw{then return} partition $W$ by $\mu_s(v) \neq \mathtt{\_\_NULL\_\_}$ vs.\ $\mu_s(v) = \mathtt{\_\_NULL\_\_}$ \\
+4: & \quad \kw{if} $\text{cond}$ contains stream I/O call $\mathrm{io}$ \kw{then} \\
+5: & \qquad $(W_{\mathrm{ok}}, W_{\mathrm{fail}}) \gets \mathrm{SplitObservedIO}(W, \mathrm{io})$ \textit{// illegal I/O stays unsplit and emits diagnostic} \\
+6: & \qquad \kw{if} $\text{cond}$ has form $A \land \mathrm{io}$ (non-negated) \kw{then} \\
+7: & \quad\qquad $W_{\mathrm{skip}} \gets \mathrm{scan}(A, \mathrm{clone}(W))$; bind pure 0-arg LHS predicate $k$ in $\mu_v$ on $W_{\mathrm{ok}} \cup W_{\mathrm{fail}}$ vs.\ $W_{\mathrm{skip}}$ \\
+8: & \quad\qquad \kw{return} $(W_{\mathrm{ok}},\, \mathrm{dedup}(W_{\mathrm{fail}} \cup W_{\mathrm{skip}}))$ \\
+9: & \qquad \kw{return} $(W_{\mathrm{fail}}, W_{\mathrm{ok}})$ \kw{if} top-level negated \kw{else} $(W_{\mathrm{ok}}, W_{\mathrm{fail}})$ \\
+10: & \quad \kw{if} $\text{cond}$ reads tracked scalar/predicate key $k \in \mathrm{dom}(\mu_v)$ \kw{then return} filter $W$ by $\mu_v[k] \neq \mathsf{F}$ vs.\ $\mu_v[k] \neq \mathsf{T}$ \\
+11: & \quad $W' \gets \mathrm{scan}(\text{cond}, W)$;\quad \kw{return} $(W', W')$ \\[4pt]
+12: & \kw{procedure} \texttt{RunFixedPointLoop}$(s_{\mathrm{body}}, \text{conds}, W_{\mathrm{in}}, \text{zero\_trip}, \text{cond\_first})$ \\
+13: & \quad $\mathit{Visited} \gets \emptyset$;\quad $\mathit{Worklist} \gets \mathrm{clone}(W_{\mathrm{in}})$;\quad $W_{\mathrm{exit}}, W_{\mathrm{ret}}, W_{\mathrm{throw}} \gets \emptyset$;\quad $e_0 \gets |\mathrm{Diagnostics}|$ \\
+14: & \quad \kw{if} $\text{zero\_trip}$ \kw{then} $W_{\mathrm{exit}} \gets W_{\mathrm{exit}} \cup (\text{has\_io\_cond} \text{ ? } \mathrm{CondFalse}(\text{conds}, W_{\mathrm{in}}) : W_{\mathrm{in}})$ \\
+15: & \quad \kw{while} $\mathit{Worklist} \neq \emptyset \land |\mathit{Visited}| < 64$ \kw{do} \\
+16: & \qquad pop $c$ from $\mathit{Worklist}$;\quad \kw{if} $\mathrm{key}(c) \in \mathit{Visited}$ \kw{then continue};\quad $\mathit{Visited} \gets \mathit{Visited} \cup \{\mathrm{key}(c)\}$ \\
+17: & \qquad $S \gets \{c\}$;\quad \kw{if} $\text{cond\_first}$ \kw{then} $(S, E) \gets \mathrm{EvalCond}(\text{conds}, S)$;\quad $W_{\mathrm{exit}} \gets W_{\mathrm{exit}} \cup E$ \\
+18: & \qquad $\mathcal{W}_b \gets [\![ s_{\mathrm{body}} ]\!](S)$ \textit{// prunes block-local non-stream variables on exit} \\
+19: & \qquad $W_{\mathrm{ret}} \gets W_{\mathrm{ret}} \cup \mathcal{W}_b.\mathrm{return}$;\quad $W_{\mathrm{throw}} \gets W_{\mathrm{throw}} \cup \mathcal{W}_b.\mathrm{throw}$;\quad $W_{\mathrm{exit}} \gets W_{\mathrm{exit}} \cup \mathcal{W}_b.\mathrm{break}$ \\
+20: & \qquad $S_{\mathrm{next}} \gets \mathcal{W}_b.\mathrm{normal} \cup \mathcal{W}_b.\mathrm{continue}$;\quad \kw{if} $\neg\text{cond\_first}$ \kw{then} $(S_{\mathrm{next}}, E) \gets \mathrm{EvalCond}(\text{conds}, S_{\mathrm{next}})$;\quad $W_{\mathrm{exit}} \gets W_{\mathrm{exit}} \cup E$ \\
+21: & \qquad \kw{for each} $c' \in S_{\mathrm{next}}$ \kw{do} \\
+22: & \quad\qquad \kw{if} $\neg(\text{cond\_first} \land \text{has\_io\_cond})$ \kw{then} $W_{\mathrm{exit}} \gets W_{\mathrm{exit}} \cup \{c'\}$ \\
+23: & \quad\qquad \kw{if} $|\mathrm{Diagnostics}| = e_0 \land \mathrm{key}(c') \notin \mathit{Visited}$ \kw{then} push $c'$ to $\mathit{Worklist}$ \\
+24: & \quad \kw{if} $\exists c \in \mathit{Worklist}$ with $\mathrm{key}(c) \notin \mathit{Visited}$ \kw{then} emit \texttt{ANALYSIS\_INCOMPLETE} \\
+25: & \quad \kw{return} $(\mathrm{dedup}(W_{\mathrm{exit}}),\, W_{\mathrm{ret}},\, W_{\mathrm{throw}})$
+\end{tabular}
+\end{ieeealg}
+
+\subsection{Distinguishing Originality and Scope Boundaries}
+\label{sec:scope-boundaries}
+
+Unlike wrapper-based session systems~\cite{kouzapas-et-al-2016, hu-yoshida-2016, ng-yoshida-honda-2012-cc, alsubhi-et-al-2025}, our pipeline requires no API rewrites or runtime monitors; unlike deductive C verifiers~\cite{marques-et-al-2013}, it requires zero inline annotations; and unlike Clang's \texttt{StreamChecker}~\cite{clang-streamchecker} or Infer~\cite{le-et-al-2022}, it verifies external dual DFSM contracts together with Protobuf payload progressions inside a minimal 3-tuple state. Its boundaries are explicit: it is an intraprocedural finite-state bug finder (offering neither a formal soundness proof against \texttt{libgrpc++} nor distributed deadlock freedom), and it does not summarize multi-threaded workers, unannotated helper functions, class-member boolean flags, local pointer aliases, or asynchronous gRPC APIs.
