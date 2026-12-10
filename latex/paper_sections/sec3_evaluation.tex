@@ -1,0 +1,174 @@
+\section{Experimental Validation}
+\label{sec:evaluation}
+
+We evaluate the compiler and checker on two datasets plus dynamic runtime harnesses: (1)~a small controlled suite (Dataset~1, $N=10$) that illustrates verification step by step and measures paired build overhead; (2)~an unmodified open-source suite (Dataset~2, $N=16$ across five repositories) that measures real-world control specificity and anomaly detection; and (3)~standalone \texttt{libgrpc++ 1.72.0} loopback reproductions confirming runtime symptoms.
+
+\subsection{Setup, Timing Metrics, and Evidence Provenance}
+\label{sec:exp-setup}
+
+All runs used an AMD Ryzen~9 5900HX ($8$C/$16$T), 16\,GB RAM, Windows~11, Python~3.12.11, Clang~19.1.5 (\texttt{-std=c++17 -fsyntax-only}), \texttt{libprotoc}~31.1, and gRPC C++~1.72.0. Every timing experiment discards warm-up runs and reports median and inclusive IQR ($3+15$ runs for schema compilation; $1+5$ paired runs on Dataset~1; $1+5$ cached AST runs on Dataset~2):
+\begin{equation}
+\label{eq:timing-ratios}
+\footnotesize
+O_{\mathrm{build}} = \frac{T_{\mathrm{pipeline}} - T_{\mathrm{plain}}}{T_{\mathrm{plain}}}, \qquad
+R_2 = \frac{T_{\mathrm{check}}}{T_{\mathrm{decode}} + T_{\mathrm{check}}},
+\end{equation}
+where $T_{\mathrm{plain}}$ times plain Clang syntax checking and $T_{\mathrm{pipeline}}$ adds AST JSON serialization, decoding, and traversal ($T_{\mathrm{check}}$).
+
+We separate evidence into four strict categories: \emph{Category~A} (upstream-confirmed bugs), \emph{Category~B} (documented schema invariants), \emph{Category~C} (author-planted Dataset~1 faults), and \emph{Category~D} (unconfirmed anomalies in pinned open-source revisions, labeled \texttt{CD-01}--\texttt{CD-13} and reproduced locally on \texttt{libgrpc++}). Because Dataset~2 contains zero upstream-confirmed bugs, we compute real-world Specificity exclusively on its $7$ confirmed safe controls (with exact Clopper--Pearson 95\% confidence intervals) and review the $9$ Category~D targets qualitatively without claiming unconfirmed Recall.
+
+\subsection{Controlled Small Dataset Walkthrough (DS1)}
+\label{sec:exp-ds1}
+
+\paragraph{Step-by-Step Trace.}
+Table~\ref{tab:trace-walkthrough} traces the conforming \texttt{ConfigStreamer.Upload} client from Figure~\ref{fig:worked-example} line by line, showing how the 3-tuple state evolves and converges in just two loop iterations. By contrast, two buggy variants fail immediately at the exact offending call:
+\begin{itemize}
+    \item \textbf{Payload Inversion (\texttt{Ex2 Bad oneof}):} Writing a \texttt{chunk}-tagged frame ($\mu_p = \{\mathtt{body}\mapsto 2\}$) in state \texttt{S0} violates guard $\mathtt{body}=1$, reporting a Level~2 error while holding \texttt{stream} in \texttt{S0} ($5$ errors total with cascading calls; runtime server returns \texttt{INVALID\_ARGUMENT}).
+    \item \textbf{Post-Close Write (\texttt{Ex2 Bad PostClose}):} Calling \texttt{Write()} after \texttt{WritesDone()} finds no write edge in state \texttt{S2}, emitting \texttt{Illegal Write() in state 'S2'} ($1$ error; runtime \texttt{Write()} returns \texttt{false}).
+\end{itemize}
+
+\begin{table*}[tbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.05\textwidth}>{\raggedright\arraybackslash}p{0.31\textwidth}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}>{\raggedright\arraybackslash}p{0.19\textwidth}@{}}
+\toprule
+\textbf{Step} & \textbf{C++ Statement} & \textbf{Stream State ($\mu_s$)} & \textbf{Payload State ($\mu_p$)} & \textbf{Checker Outcome} \\
+\midrule
+1 & \texttt{auto stream = stub->Upload(\&ctx);} & $\{\mathtt{S0}\}$ & $\emptyset$ & Opens stream \\
+2 & \texttt{init\_f.mutable\_init();} & $\{\mathtt{S0}\}$ & $\{\mathtt{init\_f}:\{\mathtt{body}\mapsto 1\}\}$ & Records \texttt{oneof} case 1 \\
+3 & \texttt{stream->Write(init\_f);} & $\{\mathtt{S1}\}$ & $\{\mathtt{init\_f}:\{\mathtt{body}\mapsto 1\}\}$ & Guard $\mathtt{body}=1$ satisfied \\
+4 & \texttt{for}: \texttt{f.set\_chunk(c); if (!Write(f)) break;} & $\{\mathtt{S1}\}$ (loop), $\{\mathtt{\_\_ABORT\_\_}\}$ (exit) & Local \texttt{f} pruned on exit & Converges in $2$ loop configs \\
+5 & \texttt{stream->WritesDone();} & $\{\mathtt{S2}, \mathtt{\_\_ABORT\_\_}\}$ & $\emptyset$ & Closes write side \\
+6 & \texttt{while (stream->Read(\&s)) \{\}} & $\{\mathtt{S3}, \mathtt{\_\_ABORT\_\_}\}$ & $\emptyset$ & Drains responses to EOS \\
+7 & \texttt{return stream->Finish();} & $\{\mathtt{S4}, \mathtt{\_\_DONE\_\_}\} \subseteq \widehat{F}$ & $\emptyset$ & \textbf{PASS} ($0$ diagnostics) \\
+\bottomrule
+\end{tabular*}
+\caption{Step-by-step 3-tuple state trace on the conforming \texttt{ConfigStreamer.Upload} client (Figure~\ref{fig:worked-example}).}
+\label{tab:trace-walkthrough}
+\end{table*}
+
+\paragraph{Compilation Speed and Full DS1 Benchmark.}
+Table~\ref{tab:compiler-times} shows that compiling \texttt{.proto} session contracts into dual DFSM sidecars consistently takes roughly $1$\,ms or less. Across all $10$ Dataset~1 handlers (Table~\ref{tab:dataset1-results}, $352$ SLOC, $0$ C++ annotations), the checker caught every planted fault ($6/6$, 95\% CI $[0.541, 1.000]$) and passed every safe control ($4/4$, 95\% CI $[0.398, 1.000]$) with at most $2$ loop states. All $53$ automated auxiliary checks also passed ($9$ compiler tests, $27$ property tests in $1.23$\,s, $14$ real-repo regression cases, and $3$ WeNet PoC handlers).
+
+In paired timing runs, AST traversal itself took only $6.34$\,ms pooled median ($\mathrm{IQR}=1.57$\,ms). However, serializing Clang's AST to JSON added $\sim 154$\,ms over plain syntax checking ($4081.1$\,ms $\to$ $4235.3$\,ms), yielding $O_{\mathrm{build}} = 5.22\%$ ($\mathrm{IQR}=1.73\%$) and falsifying \textbf{H3} ($<1\%$).
+
+\begin{table}[tbp]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}lccc@{}}
+\toprule
+\textbf{Schema} & \textbf{Lines} & \textbf{C / S ($|Q|,|\delta|$)} & \textbf{Med [IQR] (ms)} \\
+\midrule
+\texttt{handshake.proto} & $1$ & $6,6$ / $6,6$ & $0.411\,[0.007]$ \\
+\texttt{config\_stream.proto} & $1$ & $5,5$ / $5,5$ & $0.451\,[0.015]$ \\
+\texttt{wenet.proto} & $1$ & $5,6$ / $4,5$ & $0.616\,[0.019]$ \\
+\texttt{real\_repos.proto} (6) & $7$ & $28,31$ / --- & $1.100\,[0.012]$ \\
+\bottomrule
+\end{tabular*}
+\caption{Dual DFSM session compiler latency ($3+15$ runs).}
+\label{tab:compiler-times}
+\end{table}
+
+\begin{table*}[tbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.21\textwidth}rr>{\raggedleft\arraybackslash}p{0.135\textwidth}>{\raggedleft\arraybackslash}p{0.135\textwidth}>{\raggedleft\arraybackslash}p{0.075\textwidth}>{\raggedleft\arraybackslash}p{0.115\textwidth}>{\raggedright\arraybackslash}p{0.145\textwidth}@{}}
+\toprule
+\textbf{Dataset~1 Target} & \textbf{SLOC} & \textbf{Err} & \textbf{Plain (ms)} & \textbf{Pipeline (ms)} & \textbf{Check} & \textbf{$O_{\mathrm{build}}$ (\%)} & \textbf{Status / Runtime} \\
+\midrule
+Ex1 Client Good & $63$ & $0$ & $4016.2\,[14.3]$ & $4214.6\,[128.5]$ & $5.72$ & $5.17\,[3.20]$ & TN (\texttt{OK}) \\
+Ex1 Client Bad Swap & $27$ & $4$ & $3992.0\,[3.2]$ & $4203.9\,[77.9]$ & $6.11$ & $5.27\,[1.80]$ & TP (\texttt{DEADLINE\_EXC.}) \\
+Ex1 Client Bad Leak & $36$ & $3$ & $3972.8\,[106.3]$ & $4195.1\,[24.2]$ & $5.46$ & $5.38\,[3.27]$ & TP (srv.\ \texttt{CANCELLED}) \\
+Ex1 Server Dual Good & $32$ & $0$ & $3972.7\,[17.5]$ & $4179.4\,[70.7]$ & $5.55$ & $5.10\,[0.36]$ & TN (\texttt{OK}) \\
+Ex1 Server Bad Order & $17$ & $4$ & $4132.5\,[507.0]$ & $4256.0\,[258.7]$ & $6.68$ & $5.66\,[5.95]$ & TP (dual swapped) \\
+Ex1 Server Miss.\ Summ. & $24$ & $1$ & $4029.7\,[53.0]$ & $4186.0\,[68.3]$ & $4.87$ & $3.44\,[3.61]$ & TP (\texttt{got\_summary=0}) \\
+Ex2 Client Good \texttt{oneof} & $56$ & $0$ & $5313.3\,[2837.9]$ & $6931.1\,[1982.8]$ & $9.72$ & $6.91\,[2.81]$ & TN (\texttt{OK}) \\
+Ex2 Client Bad \texttt{oneof} & $28$ & $5$ & $5414.0\,[1407.7]$ & $5465.4\,[1286.1]$ & $9.52$ & $14.14\,[23.02]$ & TP (\texttt{INVALID\_ARG.}) \\
+Ex2 Client Bad PostClose & $34$ & $1$ & $4736.9\,[463.8]$ & $4693.7\,[354.3]$ & $7.33$ & $-1.95\,[9.57]$ & TP (\texttt{Write}=false) \\
+Ex2 Server Dual Good & $35$ & $0$ & $4462.6\,[77.3]$ & $4323.4\,[84.7]$ & $6.57$ & $-3.12\,[0.84]$ & TN (\texttt{OK}) \\
+\midrule
+\textbf{Pooled ($N=10$)} & $352$ & $18$ & $4081.1\,[670.3]$ & $4235.3\,[403.9]$ & $6.34$ & $5.22\,[1.73]$ & $\mathrm{TP}=6$, $\mathrm{TN}=4$ \\
+\bottomrule
+\end{tabular*}
+\caption{Controlled Dataset~1 results ($1+5$ paired runs, $\mathrm{median}\,[\mathrm{IQR}]$; \texttt{Check} in ms; $0$ C++ annotations; $\le 2$ loop states).}
+\label{tab:dataset1-results}
+\end{table*}
+
+\subsection{Unmodified Open-Source Evaluation (DS2)}
+\label{sec:exp-ds2}
+
+To test real-world behavior without project-specific tuning, we audited $16$ unmodified upstream streaming handlers ($1{,}015$ method SLOC) pinned across six production C++ repositories (listed in Table~\ref{tab:repros} plus \texttt{google-cloud-cpp}). Each upstream translation unit was parsed once with Clang~19.1.5 into cached AST JSON files ($0.57$--$20.93$\,MB) referenced from a declarative manifest. Eleven targets use custom \texttt{.proto}-compiled DFSMs, and five (\texttt{OSS-12}--\texttt{OSS-16}) use universal Level~1 default automata.
+
+Table~\ref{tab:dataset2-oss} details the results. Median cached decode and analysis times were $6.77$\,ms and $2.52$\,ms on controls ($R_2 = 19.73\%$), and $6.86$\,ms and $2.31$\,ms on Category~D targets ($R_2 = 19.92\%$). Fixed-point exploration peaked at $10$ loop states on Triton \texttt{OSS-08} ($15.38$\,ms) and $6$ on \texttt{OSS-09} ($10.44$\,ms), with zero cap exhaustions.
+
+Three of seven confirmed safe controls passed cleanly---\texttt{OSS-02} (\texttt{GrpcResultStream}), \texttt{OSS-08} (Triton), and \texttt{OSS-14} (\texttt{buildbox upload})---yielding $\mathrm{Specificity} = 3/7 = 0.429$ (95\% CI $[0.099, 0.816]$), which falsifies \textbf{H4} ($\ge 0.80$). Every remaining control false positive ($9$ errors + $1$ warning across $4$ handlers) comes from intraprocedural scope limits:
+\begin{itemize}
+    \item \textbf{Background worker thread (\texttt{OSS-06}):} WeNet's client spawns a reader thread and joins it before \texttt{Finish()}.
+    \item \textbf{Helper and callee wrappers (\texttt{OSS-10}, \texttt{OSS-11}):} \texttt{google-cloud-cpp} delegates stream creation and mid-session writes across helper methods.
+    \item \textbf{Member completion flag (\texttt{OSS-13}):} Arrow's \texttt{DoFinish()} guards \texttt{Finish()} with a class field \texttt{bool finished\_}.
+\end{itemize}
+
+\begin{table*}[tbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.26\textwidth}>{\raggedright\arraybackslash}p{0.075\textwidth}rr>{\raggedleft\arraybackslash}p{0.115\textwidth}>{\raggedleft\arraybackslash}p{0.12\textwidth}>{\raggedleft\arraybackslash}p{0.105\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}@{}}
+\toprule
+\textbf{OSS Target (Method / Tag)} & \textbf{Spec} & \textbf{SLOC} & \textbf{Diag} & \textbf{Decode (ms)} & \textbf{Check (ms)} & \textbf{$R_2$ (\%)} & \textbf{Triage / Loop} \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Part A: Confirmed Conforming Controls ($N_{\mathrm{ctrl}}=7$; $\mathrm{TN}=3$, $\mathrm{FP}=4$, $\mathrm{Specificity}=0.429$, 95\% CI $[0.099, 0.816]$)}} \\
+OSS-02 \texttt{arrow GrpcResultStream} & Custom & $29$ & $0$ & $7.91\,[0.26]$ & $2.607\,[0.141]$ & $25.07\,[1.76]$ & TN (RAII+pred, $0$) \\
+OSS-06 \texttt{wenet GrpcClient} & Custom & $26$ & $2$ & $3.61\,[0.32]$ & $0.887\,[0.033]$ & $19.73\,[0.84]$ & FP (thread, $0$) \\
+OSS-08 \texttt{triton Good (CTL-03)} & Custom & $161$ & $0$ & $82.24\,[7.77]$ & $15.383\,[5.407]$ & $16.93\,[3.04]$ & TN (sym.\ split, $10$) \\
+OSS-10 \texttt{gcloud InsertObject} & Custom & $81$ & $3$ & $6.77\,[0.53]$ & $2.519\,[0.060]$ & $27.49\,[1.10]$ & FP (helper, $1$) \\
+OSS-11 \texttt{gcloud UploadChunk} & Custom & $69$ & $3$ & $5.55\,[0.52]$ & $2.048\,[0.193]$ & $26.94\,[0.33]$ & FP (helper, $1$) \\
+OSS-13 \texttt{arrow DoFinish}$^{\dagger}$ & Def.\ L1 & $36$ & $2$ & $6.14\,[0.45]$ & $0.848\,[0.078]$ & $12.67\,[0.99]$ & FP (flag, $1$) \\
+OSS-14 \texttt{buildbox upload(str)} & Def.\ L1 & $67$ & $0$ & $34.58\,[2.86]$ & $2.655\,[0.026]$ & $7.14\,[0.24]$ & TN (lambda, $1$) \\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Part B: Unconfirmed Category~D Anomalies ($N_{\mathrm{cand}}=9$; Flagged $=9/9$, excluded from Recall)}} \\
+OSS-01 \texttt{grpc Intercept} & Custom & $78$ & $2$ & $5.88\,[0.70]$ & $2.310\,[0.302]$ & $27.98\,[0.24]$ & Flagged ($0$) \\
+OSS-03 \texttt{arrow ListFlights} & Custom & $23$ & $3$ & $4.99\,[0.28]$ & $2.708\,[0.164]$ & $34.38\,[0.36]$ & Flagged ($1$) \\
+OSS-04 \texttt{arrow Authenticate} & Custom & $25$ & $7$ & $2.88\,[0.42]$ & $1.402\,[0.026]$ & $32.98\,[0.73]$ & Flagged ($1$) \\
+OSS-05 \texttt{buildbox StageTree} & Custom & $66$ & $2$ & $8.80\,[1.43]$ & $1.720\,[0.275]$ & $16.29\,[1.87]$ & Flagged ($1$) \\
+OSS-07 \texttt{wenet Server (CD-12)} & Custom & $21$ & $4$ & $6.86\,[0.71]$ & $1.707\,[0.045]$ & $19.92\,[1.08]$ & Flagged ($3$) \\
+OSS-09 \texttt{triton Post-Stop} & Custom & $161$ & $2$ & $78.85\,[17.75]$ & $10.436\,[2.341]$ & $12.28\,[0.51]$ & Flagged ($6$) \\
+OSS-12 \texttt{arrow ListActions} & Def.\ L1 & $19$ & $3$ & $3.20\,[0.51]$ & $1.851\,[0.062]$ & $37.18\,[4.26]$ & Flagged ($1$) \\
+OSS-15 \texttt{buildbox uploadFd} & Def.\ L1 & $79$ & $2$ & $36.07\,[1.25]$ & $3.328\,[0.185]$ & $8.43\,[0.80]$ & Flagged ($1$) \\
+OSS-16 \texttt{buildbox download}$^{\dagger}$ & Def.\ L1 & $74$ & $2$ & $29.85\,[0.44]$ & $4.692\,[0.157]$ & $13.62\,[0.49]$ & Flagged ($1$) \\
+\bottomrule
+\end{tabular*}
+\caption{Dataset~2 unmodified open-source audit ($16$ targets, $37$ diagnostics: $35$ errors and $2$ \texttt{CONDITIONAL\_VERIFICATION} warnings, $0$ C++ annotations; $1+5$ cached AST runs, $\mathrm{median}\,[\mathrm{IQR}]$). $^{\dagger}$Includes $1$ error + $1$ warning on \texttt{Finish()}.}
+\label{tab:dataset2-oss}
+\end{table*}
+
+\subsection{Dynamic Loopback Reproductions (\texttt{libgrpc++ 1.72.0})}
+\label{sec:exp-repros}
+
+The checker flagged all $9/9$ Category~D targets ($26$ errors + $1$ warning). Furthermore, analyzing Triton's \texttt{AsyncStreamInfer} standalone from initial state \texttt{\_\_NULL\_\_} reports an illegal write at line~1447 (\texttt{CD-10}). To verify concrete runtime effects rather than relying on static diagnostics alone, we built five standalone \texttt{libgrpc++ 1.72.0} loopback suites---compiling unmodified upstream files directly for \texttt{grpc/grpc}, Triton, and WeNet, and extracting audited control-flow paths for Arrow and BuildBox. Table~\ref{tab:repros} maps each pinned repository and finding to its observed runtime symptom and verified patch or control check.
+
+\begin{table*}[tbp]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}>{\raggedright\arraybackslash}p{0.21\textwidth}>{\raggedright\arraybackslash}p{0.16\textwidth}>{\raggedright\arraybackslash}p{0.44\textwidth}>{\raggedright\arraybackslash}p{0.15\textwidth}@{}}
+\toprule
+\textbf{Repository @ Commit} & \textbf{Canonical IDs} & \textbf{Observed \texttt{libgrpc++ 1.72.0} Loopback Symptom} & \textbf{Fix / Control} \\
+\midrule
+\texttt{grpc/grpc} (\texttt{30d65f9e86}) & \texttt{CD-01} (\texttt{OSS-01}) & Omitted \texttt{Finish()} on cache miss aborts stream (\texttt{RST\_STREAM(8)}), skips post-status hook, masks status to \texttt{OK}, caches empty failed reads. & Fixed via deferred reactor. \\
+\texttt{apache/arrow} (\texttt{fb767a7}) & \texttt{CD-02}--\texttt{CD-05} (\texttt{OSS-03,04,12}); \texttt{FP-01} & Early returns on conversion, stop-token, or auth errors skip \texttt{Finish()} and middleware completion hooks. \texttt{FP-01} (line~935) is infeasible. & \texttt{CTL-01} passes; \texttt{CD-06} retracted. \\
+\texttt{BuildGrid/buildbox} (\texttt{0926670}) & \texttt{CD-07}--\texttt{CD-09} (\texttt{OSS-05,15,16}) & Non-blocking destructor (MR~!863) causes \texttt{RST\_STREAM(8)} and restage races; \texttt{uploadFdRegion}/\texttt{download} skip \texttt{Finish()} on uncaught exceptions. & \texttt{CTL-02} (\texttt{upload}) passes cleanly. \\
+\texttt{triton/client} (\texttt{13095d2}) & \texttt{CD-10}, \texttt{CD-11} (\texttt{OSS-09}) & Pre-start \texttt{AsyncStreamInfer} (\texttt{CD-10}) crashes with null dereference (\texttt{0xC0000005}); post-stop \texttt{Write()} (\texttt{CD-11}) leaks telemetry timers. & \texttt{CTL-03} passes; patched cleanly. \\
+\texttt{wenet-e2e/wenet} (\texttt{d170596}) & \texttt{CD-12}, \texttt{CD-13} (\texttt{OSS-07}) & Empty half-closed stream (\texttt{CD-12}) hits \texttt{CHECK} abort (\texttt{exit\_code=3}); missing config check drops first audio chunk. & \texttt{CTL-04} passes; patched cleanly. \\
+\bottomrule
+\end{tabular*}
+\caption{Standalone \texttt{libgrpc++ 1.72.0} loopback dynamic reproductions confirming runtime symptoms for Category~D anomalies (all remain unconfirmed upstream).}
+\label{tab:repros}
+\end{table*}
