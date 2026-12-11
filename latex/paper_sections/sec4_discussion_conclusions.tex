@@ -1,0 +1,40 @@
+\section{Results, Discussion, and Conclusions}
+\label{sec:discussion}
+
+\subsection{Answering RQ1--RQ3 and Comparing with Prior Work}
+\label{sec:rq-answers}
+
+Our experiments provide clear answers to RQ1--RQ3 and evaluate hypotheses \textbf{H1}--\textbf{H4}:
+\begin{itemize}
+    \item \textbf{RQ1 (\textbf{H1} Met, \textbf{H2} Passed):} Schema-embedded contracts and built-in Level~1 automata verified all $26$ benchmark handlers ($352$ DS1 SLOC and $1{,}015$ DS2 SLOC) with zero C++ edits and $0/100$~LOC inline C++ annotations, requiring only $1$--$2$ schema option lines per custom RPC and $\le 1.10$\,ms compilation time. On Dataset~1, the checker caught all $6/6$ planted faults and passed all $4/4$ controls, alongside $53/53$ passing unit and regression tests.
+    \item \textbf{RQ2 (\textbf{H4} Falsified):} On unmodified open-source code without project-specific tuning, control specificity reached $3/7 = 0.429$ (95\% CI $[0.099, 0.816]$), below the $\ge 0.80$ CI-gating bar in \textbf{H4}. Still, flagging all $9/9$ locally reproduced Category~D anomalies (plus Triton's unstarted null-stream write \texttt{CD-10}) confirms that real synchronous C++ gRPC services routinely omit error-path or exception-unwinding cleanup and empty-stream guards.
+    \item \textbf{RQ3 (\textbf{H3} Falsified):} While AST traversal itself took only $6.34$\,ms median on Dataset~1 ($0.14\%$ of total build time) and $2.42$\,ms on cached Dataset~2 ASTs, serializing Clang ASTs to JSON raised paired wall-clock overhead to $O_{\mathrm{build}}=5.22\%$ ($\mathrm{IQR}=1.73\%$), falsifying \textbf{H3} ($<1\%$).
+\end{itemize}
+
+Relative to wrapper-based session systems~\cite{kouzapas-et-al-2016, hu-yoshida-2016, ng-yoshida-honda-2012-cc, alsubhi-et-al-2025}, our design trades stronger soundness and interprocedural alias checks for immediate zero-edit deployment on existing \texttt{grpc::} codebases. Compared with deductive C verification~\cite{marques-et-al-2013} ($3.9$--$4.7$ inline annotations per $100$~LOC and multi-second SMT runs), our 3-tuple Completed-DFSM checker needs zero C++ annotations and checks handlers in $0.85$--$15.38$\,ms. Conversely, industrial C++ bug finders such as Clang's \texttt{StreamChecker}~\cite{clang-streamchecker} and Meta Infer/Pulse~\cite{le-et-al-2022} scale interprocedurally across helper wrappers and class fields (our main source of control false positives), but lack external \texttt{.proto} dual DFSMs and Protobuf payload tracking.
+
+\subsection{Validity Arguments and Threats to Validity}
+\label{sec:threats-validity}
+
+Four methodological practices support the validity of our conclusions: (1)~every controlled fault and Category~D OSS anomaly was reproduced dynamically against live \texttt{libgrpc++ 1.72.0} loopback servers; (2)~strict provenance separation keeps author-written Dataset~1 cases and unconfirmed Category~D findings out of real-world Recall; (3)~timing measurements use warm-up passes, paired runs, median/IQR statistics, and exact Clopper--Pearson 95\% CIs; and (4)~an automated sync check keeps Table~\ref{tab:default-l1} aligned with the executable checker.
+
+Four threats limit generalization:
+\begin{enumerate}
+    \item \emph{Missing Automated Baselines:} We did not run Clang \texttt{StreamChecker}, \texttt{clang-tidy}, CodeQL, Infer/Pulse, or a trivial ``every stream calls \texttt{Finish()}'' baseline on Dataset~2, so incremental value over simpler leak detectors remains unmeasured.
+    \item \emph{Provenance and Sample Size:} Dataset~1 ($N=10$) is self-authored, Dataset~2 contains zero upstream-confirmed bugs (maintainers may accept some error-path omissions, such as BuildBox's non-blocking destructor, as intentional tradeoffs), and \texttt{.proto} contract authoring error rates were not studied.
+    \item \emph{Timing Scope:} Dataset~1's $O_{\mathrm{build}}=5.22\%$ uses filtered AST JSON dumps, whereas Dataset~2 measures cached AST decoding and traversal ($R_2 \approx 20\%$) rather than full upstream builds.
+    \item \emph{Soundness and API Coverage:} The checker is an intraprocedural finite-state bug finder without a formal soundness proof against \texttt{libgrpc++}, bounded by a $64$-state loop cap (never hit; peak $=10$), and restricted to synchronous C++ streams over local loopback.
+\end{enumerate}
+
+\subsection{Conclusions and Future Research Directions}
+\label{sec:conclusions}
+
+We presented a zero-annotation static verification pipeline for synchronous C++17 gRPC streaming protocols built on external \texttt{.proto} dual DFSM contracts, compile-time lifecycle DFSM completion, and a compact 3-tuple Clang AST verifier with eager I/O splitting, five-channel transfer, and scoped short-circuit predicate correlation. Across $26$ handlers and $53$ automated tests, the tool verified $10/10$ controlled cases with zero C++ edits, reached $3/7$ specificity on unmodified open-source controls, flagged all $9/9$ locally reproduced Category~D anomalies plus Triton's null-stream crash (\texttt{CD-10}), and ran AST traversal in milliseconds. Simultaneously, falsifying \textbf{H3} ($O_{\mathrm{build}}=5.22\%$) and \textbf{H4} ($\mathrm{Specificity}=0.429 < 0.80$) pinpoints the exact barriers to unassisted CI gating.
+
+Four future research directions follow directly from these findings:
+\begin{enumerate}
+    \item \textbf{In-Process Clang Plugin:} Hosting the 3-tuple DFSM walker inside a Clang \texttt{ASTConsumer} or \texttt{clang-tidy} check eliminates JSON serialization overhead, moving end-to-end build cost toward the $6$\,ms traversal time ($O_{\mathrm{build}} < 1\%$).
+    \item \textbf{Interprocedural and Class-Field Summaries:} Summarizing helper wrappers (\texttt{OSS-10}, \texttt{OSS-11}) and member completion flags (\texttt{OSS-13}) via finite DFSM pre/post-states is the clearest path to pushing unmodified OSS specificity above $0.80$.
+    \item \textbf{Concurrency and Asynchronous gRPC:} Modeling forked reader/writer threads (\texttt{OSS-06}) and extending the completed DFSM to \texttt{CompletionQueue} tags and reactor callbacks will cover asynchronous C++ services.
+    \item \textbf{Baseline Benchmarking and Upstream Disclosure:} Benchmarking directly against Clang \texttt{StreamChecker} and Infer/Pulse on a larger corpus and submitting patches for our strongest Category~D findings (\texttt{CD-01}, \texttt{CD-10}, \texttt{CD-12}/\texttt{CD-13}) will establish developer-confirmed Recall.
+\end{enumerate}
