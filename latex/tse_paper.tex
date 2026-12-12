@@ -72,11 +72,11 @@
 \maketitle
 
 \begin{abstract}
-In synchronous C++ gRPC, every streaming operation---sending, receiving, half-closing, and finishing a call---lives on the same C++ class throughout the lifetime of a session. Because the compiler checks only static message types, it readily accepts handlers that send message variants out of order, write after a stream is closed, or exit early on an error or exception without properly finalizing the stream. In practice, these mistakes surface only at runtime as abrupt stream cancellations, bypassed interceptor hooks, or server crashes. Most existing behavioral-type checkers prevent such errors by asking developers to rewrite code around custom wrappers, domain-specific languages, or inline source annotations, which makes them difficult to adopt in large, existing C++ systems.
+In synchronous C++ gRPC, every streaming operation---sending, receiving, half-closing, and finishing---lives on the same static class throughout a call. Because the compiler checks only message types, it accepts handlers that send message variants out of order, write after closing a stream, or exit early without finalizing the call, leading to runtime cancellations, skipped interceptor hooks, or server crashes. Existing behavioral-type checkers typically require wrapper rewrites, custom languages, or inline annotations, limiting adoption in existing C++ codebases.
 
-We present an external static verification pipeline for unmodified synchronous C++17 gRPC code. Developers can attach optional binary session-type contracts directly to Protocol Buffers service definitions, or fall back to built-in default stream lifecycles when no custom protocol is given. A standalone compiler turns each contract into deterministic finite-state machines for both client and server roles, automatically adding states for uninitialized handles, transport failures, cancellation cleanup, and finalization. A Clang syntax-tree checker then analyzes C++ handlers over a compact three-component abstract state tracking stream states, message payload fields, and scalar boolean or status outcomes, without requiring any changes to the C++ source.
+We present an external static verification pipeline for unmodified synchronous C++17 gRPC code. Developers attach optional binary session-type contracts to Protocol Buffers service definitions, or rely on built-in default stream lifecycles. A compiler generates client and server finite-state machines extended with explicit states for null handles, transport failures, cancellation cleanup, and finalization. A Clang syntax-tree checker then analyzes handlers using a compact three-component abstract state tracking stream states, payload fields, and scalar outcomes, with zero C++ source edits.
 
-We evaluate the approach on $10$ controlled handlers, $16$ unmodified upstream handlers drawn from five open-source C++ repositories (\texttt{grpc/grpc}, Apache Arrow, BuildBox, NVIDIA Triton, and WeNet), and $53$ automated unit and regression tests. With zero C++ edits and zero inline annotations, the checker classifies all $10/10$ controlled handlers accurately ($6.34$\,ms median analysis time; $5.22\%$ paired end-to-end build overhead over plain Clang syntax checking). On unmodified open-source code without project-specific tuning, it verifies $3/7$ confirmed safe controls ($\mathrm{Specificity}=0.429$), flags all $9/9$ locally reproduced teardown and ordering anomalies (plus an unstarted null-stream crash in Triton), and shows that the remaining false positives stem from background worker threads, helper wrappers, and class-member completion flags.
+Evaluated on 10 controlled handlers and 16 unmodified handlers from five open-source C++ projects, our checker classifies 10/10 controlled cases accurately (5.22\% paired build overhead), passes 3/7 confirmed safe controls (0.429 specificity), and flags all 9/9 locally reproduced anomalies.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -100,16 +100,16 @@ Session types, typestate analysis, static verification, gRPC C++, Protocol Buffe
 \bibliographystyle{IEEEtran}
 \bibliography{references}
 
-\clearpage
+\onecolumn
 \appendices
 \section{Repository Commit History}
 \label{app:github-history}
 
-\begin{figure*}[!htbp]
+\begin{figure}[!htbp]
 \centering
-\fbox{\includegraphics[width=0.92\textwidth,height=0.82\textheight,keepaspectratio]{figures/github_commit_history_lab9_12.png}}
+\fbox{\includegraphics[width=0.92\textwidth,height=0.80\textheight,keepaspectratio]{figures/github_commit_history_lab9_12.png}}
 \caption{GitHub commit history on \texttt{main} (\url{https://github.com/waytoounoriginal/streaming-rpc-static-analysis}) showing continuous development milestones across Weeks~9--12 (Nov~21--Dec~12, 2026).}
 \label{fig:github-commits}
-\end{figure*}
+\end{figure}
 
 \end{document}
